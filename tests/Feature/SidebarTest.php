@@ -68,10 +68,19 @@ class SidebarTest extends TestCase
             ->get('/admin/dashboard')
             ->assertOk()
             ->assertSee('href="'.route('admin.dashboard').'"', false)
+            ->assertSee('href="'.route('admin.kelola-pemilihan').'"', false)
             ->assertSee('href="'.route('admin.kelola-warga').'"', false)
             ->assertSee('href="'.route('admin.kelola-calon').'"', false)
+            ->assertSee('href="'.route('admin.hasil-voting').'"', false)
             ->assertSee('aria-current="page"', false)
-            ->assertSee('title="Halaman belum tersedia"', false)
             ->assertDontSee('admin/monitoring');
+
+        $superadmin = User::factory()->create(['role' => 'superadmin']);
+
+        $this->actingAs($superadmin)
+            ->get('/superadmin/dashboard')
+            ->assertOk()
+            ->assertSee('title="Halaman belum tersedia"', false)
+            ->assertDontSee('superadmin/monitoring');
     }
 }

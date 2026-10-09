@@ -26,15 +26,16 @@ $currentPath = request()->path();
 $sidebarMenus = [
     'admin' => [
         ['label' => 'Dashboard', 'icon' => 'grid', 'route' => 'admin.dashboard', 'path' => 'admin/dashboard'],
+        ['label' => 'Kelola Pemilihan', 'icon' => 'clock', 'route' => 'admin.kelola-pemilihan', 'path' => 'admin/kelola-pemilihan'],
         ['label' => 'Kelola Warga', 'icon' => 'users', 'route' => 'admin.kelola-warga', 'path' => 'admin/kelola-warga'],
         ['label' => 'Kelola Calon', 'icon' => 'star', 'route' => 'admin.kelola-calon', 'path' => 'admin/kelola-calon'],
-        ['label' => 'Monitoring', 'icon' => 'chart', 'route' => 'admin.monitoring', 'path' => 'admin/monitoring'],
         ['label' => 'Hasil Voting', 'icon' => 'check', 'route' => 'admin.hasil-voting', 'path' => 'admin/hasil-voting'],
     ],
     'superadmin' => [
         ['label' => 'Dashboard', 'icon' => 'grid', 'route' => 'superadmin.dashboard', 'path' => 'superadmin/dashboard'],
         ['label' => 'Kelola Admin', 'icon' => 'shield', 'route' => 'superadmin.kelola-admin', 'path' => 'superadmin/kelola-admin'],
-        ['label' => 'Monitoring', 'icon' => 'chart', 'route' => 'superadmin.monitoring', 'path' => 'superadmin/monitoring'],
+        ['label' => 'Kelola Pemilihan', 'icon' => 'clock', 'route' => 'admin.kelola-pemilihan', 'path' => 'admin/kelola-pemilihan'],
+        ['label' => 'Hasil Voting', 'icon' => 'check', 'route' => 'admin.hasil-voting', 'path' => 'admin/hasil-voting'],
         ['label' => 'Verifikasi', 'icon' => 'verify', 'route' => 'superadmin.verifikasi', 'path' => 'superadmin/verifikasi'],
     ],
 ];
@@ -47,6 +48,7 @@ $sidebarMenus = [
 $sidebarIcons = [
     'grid' => '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>'
         .'<rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    'clock' => '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>',
     'users' => '<path d="M15.5 19.5v-1.5a3.5 3.5 0 0 0-3.5-3.5h-4a3.5 3.5 0 0 0-3.5 3.5v1.5"/>'
         .'<circle cx="10" cy="7.5" r="3.5"/><path d="M17 14.6a3.5 3.5 0 0 1 3 3.4v1.5"/>'
         .'<path d="M15.5 4.4a3.5 3.5 0 0 1 0 6.2"/>',

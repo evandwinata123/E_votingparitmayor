@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'nik', 'email', 'password', 'role', 'rt', 'rw', 'verified_at', 'last_active_at'])]
+#[Fillable(['name', 'nik', 'no_kk', 'email', 'password', 'role', 'rt', 'rw', 'alamat', 'verified_at', 'last_active_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -71,6 +71,24 @@ class User extends Authenticatable
         return substr($nik, 0, 6)
             .str_repeat('*', strlen($nik) - 10)
             .substr($nik, -4);
+    }
+
+    /**
+     * Mask a 16-digit No. KK for safe display, e.g. 617101******0001.
+     */
+    public static function maskNoKk(?string $noKk): string
+    {
+        if ($noKk === null || $noKk === '') {
+            return '-';
+        }
+
+        if (strlen($noKk) < 10) {
+            return str_repeat('*', strlen($noKk));
+        }
+
+        return substr($noKk, 0, 6)
+            .str_repeat('*', strlen($noKk) - 10)
+            .substr($noKk, -4);
     }
 
     /**

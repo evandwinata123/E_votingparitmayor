@@ -53,17 +53,18 @@ class KelolaCalonTest extends TestCase
         $response = $this->actingAs($this->admin())->get('/admin/kelola-calon');
 
         $response->assertOk()
-            ->assertSee('Manajemen Pasangan Calon (Kandidat)')
+            ->assertSee('Manajemen Pasangan Calon')
             ->assertSee('Calon Ketua Satu')
             ->assertSee('Calon Wakil Satu')
-            ->assertSee('+ Tambah Paslon');
+            ->assertSee('Tambah paslon');
     }
 
     public function test_superadmin_can_view_kelola_calon_page(): void
     {
         $response = $this->actingAs($this->superAdmin())->get('/admin/kelola-calon');
+
         $response->assertOk()
-            ->assertSee('Manajemen Pasangan Calon (Kandidat)');
+            ->assertSee('Manajemen Pasangan Calon');
     }
 
     public function test_admin_can_create_new_kandidat(): void

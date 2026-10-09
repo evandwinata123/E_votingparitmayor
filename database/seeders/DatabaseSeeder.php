@@ -35,17 +35,19 @@ class DatabaseSeeder extends Seeder
         User::query()->updateOrCreate(['email' => 'test@example.com'], [
             'name' => 'Test User',
             'nik' => '6171010101010003',
+            'no_kk' => '6171010101011000',
+            'rt' => '01',
+            'rw' => '01',
+            'alamat' => 'Jl. Parit Mayor No. 01, RT 01/RW 01',
             'password' => Hash::make('warga123'),
             'role' => 'warga',
+            'verified_at' => now(),
         ]);
 
-        // Beranda dashboard data: session settings, paslon, DPT, demo votes, and logs.
+        // Beranda dashboard data: session settings and the paslon (candidate pairs).
         $this->call([
             PengaturanSeeder::class,
             KandidatSeeder::class,
-            WargaSeeder::class,
-            PemungutanSuaraSeeder::class,
-            LogAktivitasSeeder::class,
         ]);
     }
 }

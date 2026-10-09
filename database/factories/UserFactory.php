@@ -27,6 +27,10 @@ class UserFactory extends Factory
         return [
             'name' => fake()->name(),
             'nik' => fake()->unique()->numerify('################'),
+            'no_kk' => fake()->numerify('################'),
+            'rt' => str_pad((string) fake()->numberBetween(1, 12), 2, '0', STR_PAD_LEFT),
+            'rw' => str_pad((string) fake()->numberBetween(1, 4), 2, '0', STR_PAD_LEFT),
+            'alamat' => fake()->address(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),

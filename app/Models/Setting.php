@@ -14,7 +14,8 @@ class Setting extends Model
      * @var array<string, string>
      */
     public const STATUSES = [
-        'dibuka' => 'Dibuka',
+        'scheduled' => 'Belum Dimulai (Terjadwal)',
+        'dibuka' => 'Sedang Berlangsung (Aktif)',
         'ditutup' => 'Ditutup Sementara',
         'selesai' => 'Selesai',
     ];
@@ -53,5 +54,45 @@ class Setting extends Model
     public static function votingStatusLabel(): string
     {
         return self::STATUSES[static::votingStatus()];
+    }
+
+    /**
+     * Get the voting start datetime (Carbon or string).
+     */
+    public static function votingStartAt(): string
+    {
+        return static::getValue('voting_start_at') ?? now()->format('Y-m-d').' 07:00:00';
+    }
+
+    /**
+     * Get the voting end datetime (Carbon or string).
+     */
+    public static function votingEndAt(): string
+    {
+        return static::getValue('voting_end_at') ?? now()->format('Y-m-d').' 16:00:00';
+    }
+
+    /**
+     * Get the election title.
+     */
+    public static function votingTitle(): string
+    {
+        return static::getValue('voting_title') ?? 'Pemilihan Ketua RT/RW Kelurahan Parit Mayor';
+    }
+
+    /**
+     * Get the election type.
+     */
+    public static function votingType(): string
+    {
+        return static::getValue('voting_type') ?? 'rt_rw';
+    }
+
+    /**
+     * Get the election timezone.
+     */
+    public static function votingTimezone(): string
+    {
+        return static::getValue('voting_timezone') ?? 'WIB (UTC+7)';
     }
 }

@@ -59,12 +59,12 @@ class BerandaTest extends TestCase
             ->assertSee('Sudah Memilih')
             ->assertSee('Belum Memilih')
             ->assertSee('Total Paslon')
-            ->assertSee('Grafik Perolehan Suara Paslon')
-            ->assertSee('Partisipasi Suara per RT/RW')
+            ->assertSee('Perolehan Suara Paslon')
+            ->assertSee('Partisipasi per RT/RW')
             ->assertSee('Aktivitas Jam Pemilihan')
-            ->assertSee('Tabel Verifikasi Pemilih Terbaru')
-            ->assertSee('Alert Status Sistem')
-            ->assertSee('Log Aktivitas & Keamanan Terakhir')
+            ->assertSee('Verifikasi Pemilih Terbaru')
+            ->assertSee('Status Sistem')
+            ->assertSee('Log Aktivitas & Keamanan')
             ->assertSee('Aksi Cepat')
             ->assertSee('Cari NIK warga');
     }
@@ -81,7 +81,7 @@ class BerandaTest extends TestCase
             ->assertOk()
             ->assertSee('Dashboard Super Admin')
             ->assertSee('Total DPT')
-            ->assertSee('Tabel Verifikasi Pemilih Terbaru');
+            ->assertSee('Verifikasi Pemilih Terbaru');
     }
 
     /**

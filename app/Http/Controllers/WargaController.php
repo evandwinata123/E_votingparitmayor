@@ -40,11 +40,13 @@ class WargaController extends Controller
         // Base query for citizens
         $query = User::query()->where('role', 'warga')->with('vote');
 
-        // Search by name, nik, or email
+        // Search by name, nik, no_kk, alamat, or email
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('nik', 'like', "%{$search}%")
+                    ->orWhere('no_kk', 'like', "%{$search}%")
+                    ->orWhere('alamat', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%");
             });
         }
@@ -139,18 +141,26 @@ class WargaController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'no_kk' => ['required', 'digits:16', 'unique:users,no_kk'],
             'nik' => ['required', 'digits:16', 'unique:users,nik'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'name' => ['required', 'string', 'max:255'],
+            'alamat' => ['required', 'string', 'max:500'],
             'rt' => ['required', 'string', 'max:20'],
             'rw' => ['required', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'password' => ['nullable', 'string', 'min:6'],
             'verifikasi_langsung' => ['nullable'],
         ], [
+            'no_kk.required' => 'Nomor Kartu Keluarga (No. KK) wajib diisi.',
+            'no_kk.digits' => 'No. KK harus berjumlah tepat 16 digit angka.',
+            'no_kk.unique' => 'Nomor Kartu Keluarga (No. KK) ini sudah terdaftar dalam sistem.',
             'nik.required' => 'Nomor Induk Kependudukan (NIK) wajib diisi.',
             'nik.digits' => 'NIK harus berjumlah tepat 16 digit angka.',
             'nik.unique' => 'NIK ini sudah terdaftar dalam sistem.',
-            'email.required' => 'Alamat email wajib diisi.',
+            'name.required' => 'Nama lengkap warga wajib diisi.',
+            'alamat.required' => 'Alamat lengkap warga wajib diisi.',
+            'rt.required' => 'RT wajib diisi.',
+            'rw.required' => 'RW wajib diisi.',
             'email.unique' => 'Email ini sudah terdaftar dalam sistem.',
             'password.min' => 'Password minimal harus 6 karakter.',
         ]);
@@ -159,20 +169,26 @@ class WargaController extends Controller
         $rw = str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT);
         $isVerified = ! empty($validated['verifikasi_langsung']);
 
+        $email = ! empty($validated['email'])
+            ? strtolower(trim($validated['email']))
+            : trim($validated['nik']).'@paritmayor.test';
+
         $user = User::query()->create([
             'name' => trim($validated['name']),
             'nik' => trim($validated['nik']),
-            'email' => strtolower(trim($validated['email'])),
+            'no_kk' => trim($validated['no_kk']),
+            'email' => $email,
             'password' => Hash::make(! empty($validated['password']) ? $validated['password'] : 'password'),
             'role' => 'warga',
             'rt' => $rt,
             'rw' => $rw,
+            'alamat' => trim($validated['alamat']),
             'verified_at' => $isVerified ? now() : null,
         ]);
 
         ActivityLog::record(
             'tambah_warga',
-            'Menambahkan warga baru DPT: '.$user->name.' (NIK '.User::maskNik($user->nik).')',
+            'Menambahkan warga baru DPT: '.$user->name.' (NIK '.User::maskNik($user->nik).', KK '.User::maskNoKk($user->no_kk).')',
             $request->ip(),
         );
 
@@ -189,27 +205,40 @@ class WargaController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'no_kk' => ['required', 'digits:16', Rule::unique('users', 'no_kk')->ignore($user->id)],
             'nik' => ['required', 'digits:16', Rule::unique('users', 'nik')->ignore($user->id)],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'name' => ['required', 'string', 'max:255'],
+            'alamat' => ['required', 'string', 'max:500'],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'rt' => ['required', 'string', 'max:20'],
             'rw' => ['required', 'string', 'max:20'],
             'status_verifikasi' => ['nullable'],
             'password' => ['nullable', 'string', 'min:6'],
         ], [
+            'no_kk.required' => 'Nomor Kartu Keluarga (No. KK) wajib diisi.',
+            'no_kk.digits' => 'No. KK harus berjumlah 16 digit angka.',
+            'no_kk.unique' => 'Nomor Kartu Keluarga (No. KK) sudah digunakan oleh warga lain.',
+            'nik.required' => 'NIK wajib diisi.',
             'nik.digits' => 'NIK harus berjumlah 16 digit angka.',
             'nik.unique' => 'NIK sudah digunakan oleh warga lain.',
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'alamat.required' => 'Alamat lengkap wajib diisi.',
             'email.unique' => 'Email sudah digunakan oleh warga lain.',
         ]);
 
         $rt = str_pad(trim($validated['rt']), 2, '0', STR_PAD_LEFT);
         $rw = str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT);
 
-        $user->name = trim($validated['name']);
+        $user->no_kk = trim($validated['no_kk']);
         $user->nik = trim($validated['nik']);
-        $user->email = strtolower(trim($validated['email']));
+        $user->name = trim($validated['name']);
+        $user->alamat = trim($validated['alamat']);
         $user->rt = $rt;
         $user->rw = $rw;
+
+        if (! empty($validated['email'])) {
+            $user->email = strtolower(trim($validated['email']));
+        }
 
         if (! empty($validated['status_verifikasi'])) {
             if ($user->verified_at === null) {
@@ -227,7 +256,7 @@ class WargaController extends Controller
 
         ActivityLog::record(
             'ubah_warga',
-            'Memperbarui data warga DPT: '.$user->name.' (NIK '.User::maskNik($user->nik).')',
+            'Memperbarui data warga DPT: '.$user->name.' (NIK '.User::maskNik($user->nik).', KK '.User::maskNoKk($user->no_kk).')',
             $request->ip(),
         );
 
@@ -330,12 +359,36 @@ class WargaController extends Controller
     }
 
     /**
-     * Handle bulk actions (batch verify, batch unverify, batch delete).
+     * Cancel / reset a citizen's vote.
+     */
+    public function resetVote(Request $request, User $user): RedirectResponse
+    {
+        if ($user->role !== 'warga') {
+            abort(404);
+        }
+
+        $deletedCount = Vote::query()->where('user_id', $user->id)->delete();
+
+        if ($deletedCount === 0) {
+            return back()->with('error', "Warga {$user->name} belum menyalurkan hak suara.");
+        }
+
+        ActivityLog::record(
+            'batalkan_voting',
+            'Membatalkan hasil voting warga DPT: '.$user->name.' (NIK '.User::maskNik($user->nik).')',
+            $request->ip()
+        );
+
+        return back()->with('success', "Hasil voting warga {$user->name} berhasil dibatalkan. Hak suara warga telah kembali menjadi 'Belum Memilih'.");
+    }
+
+    /**
+     * Handle bulk actions (batch verify, batch unverify, batch reset vote, batch delete).
      */
     public function bulkAction(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'action' => ['required', 'in:verifikasi,batal_verifikasi,hapus'],
+            'action' => ['required', 'in:verifikasi,batal_verifikasi,batal_voting,hapus'],
             'ids' => ['required', 'array'],
             'ids.*' => ['integer', 'exists:users,id'],
         ]);
@@ -362,6 +415,18 @@ class WargaController extends Controller
             ActivityLog::record('bulk_batal_verifikasi', "Membatalkan verifikasi {$count} warga secara massal", $request->ip());
 
             return back()->with('success', "Verifikasi {$count} data warga berhasil dibatalkan.");
+        }
+
+        if ($action === 'batal_voting') {
+            $resetCount = Vote::query()->whereIn('user_id', $ids)->delete();
+
+            if ($resetCount === 0) {
+                return back()->with('error', 'Tidak ada suara terdaftar dari warga yang dipilih.');
+            }
+
+            ActivityLog::record('bulk_batal_voting', "Membatalkan hasil voting {$resetCount} warga secara massal", $request->ip());
+
+            return back()->with('success', "Hasil voting dari {$resetCount} warga berhasil dibatalkan.");
         }
 
         if ($action === 'hapus') {
@@ -449,8 +514,10 @@ class WargaController extends Controller
             // CSV Header
             fputcsv($handle, [
                 'No',
+                'No. KK',
                 'NIK',
                 'Nama Lengkap',
+                'Alamat Lengkap',
                 'Email',
                 'RT',
                 'RW',
@@ -466,8 +533,10 @@ class WargaController extends Controller
                 foreach ($wargas as $warga) {
                     fputcsv($handle, [
                         $number++,
+                        "'".($warga->no_kk ?? '-'),
                         "'".$warga->nik, // apostrophe prevents Excel converting 16 digits to scientific notation
                         $warga->name,
+                        $warga->alamat ?? '-',
                         $warga->email,
                         $warga->rt ?? '-',
                         $warga->rw ?? '-',

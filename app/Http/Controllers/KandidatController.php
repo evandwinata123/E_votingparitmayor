@@ -60,6 +60,9 @@ class KandidatController extends Controller
             'no_urut' => ['required', 'integer', 'min:1', 'unique:kandidat,no_urut'],
             'nama_ketua' => ['required', 'string', 'max:255'],
             'nama_wakil' => ['required', 'string', 'max:255'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'rt' => ['nullable', 'string', 'max:20'],
+            'rw' => ['nullable', 'string', 'max:20'],
             'visi_misi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ], [
@@ -77,10 +80,16 @@ class KandidatController extends Controller
             $fotoPath = $request->file('foto')->store('kandidat', 'public');
         }
 
+        $rt = ! empty($validated['rt']) ? str_pad(trim($validated['rt']), 2, '0', STR_PAD_LEFT) : null;
+        $rw = ! empty($validated['rw']) ? str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT) : null;
+
         $kandidat = Kandidat::query()->create([
             'no_urut' => (int) $validated['no_urut'],
             'nama_ketua' => trim($validated['nama_ketua']),
             'nama_wakil' => trim($validated['nama_wakil']),
+            'alamat' => ! empty($validated['alamat']) ? trim($validated['alamat']) : null,
+            'rt' => $rt,
+            'rw' => $rw,
             'visi_misi' => ! empty($validated['visi_misi']) ? trim($validated['visi_misi']) : null,
             'foto' => $fotoPath,
         ]);
@@ -103,6 +112,9 @@ class KandidatController extends Controller
             'no_urut' => ['required', 'integer', 'min:1', Rule::unique('kandidat', 'no_urut')->ignore($kandidat->id)],
             'nama_ketua' => ['required', 'string', 'max:255'],
             'nama_wakil' => ['required', 'string', 'max:255'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'rt' => ['nullable', 'string', 'max:20'],
+            'rw' => ['nullable', 'string', 'max:20'],
             'visi_misi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
             'hapus_foto' => ['nullable'],
@@ -128,9 +140,15 @@ class KandidatController extends Controller
             $kandidat->foto = null;
         }
 
+        $rt = ! empty($validated['rt']) ? str_pad(trim($validated['rt']), 2, '0', STR_PAD_LEFT) : null;
+        $rw = ! empty($validated['rw']) ? str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT) : null;
+
         $kandidat->no_urut = (int) $validated['no_urut'];
         $kandidat->nama_ketua = trim($validated['nama_ketua']);
         $kandidat->nama_wakil = trim($validated['nama_wakil']);
+        $kandidat->alamat = ! empty($validated['alamat']) ? trim($validated['alamat']) : null;
+        $kandidat->rt = $rt;
+        $kandidat->rw = $rw;
         $kandidat->visi_misi = ! empty($validated['visi_misi']) ? trim($validated['visi_misi']) : null;
         $kandidat->save();
 
@@ -174,4 +192,3 @@ class KandidatController extends Controller
         return back()->with('success', "Pasangan calon nomor urut {$noUrut} berhasil dihapus dari sistem.");
     }
 }
-

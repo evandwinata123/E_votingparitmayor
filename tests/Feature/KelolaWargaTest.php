@@ -58,7 +58,7 @@ class KelolaWargaTest extends TestCase
             ->assertSee('Budi Santoso')
             ->assertSee('RT 02')
             ->assertSee('Terverifikasi')
-            ->assertSee('+ Tambah Warga')
+            ->assertSee('Tambah warga')
             ->assertSee('Ekspor CSV')
             ->assertSee('Cetak DPT');
     }
@@ -116,7 +116,9 @@ class KelolaWargaTest extends TestCase
 
         $response = $this->actingAs($admin)->post('/admin/kelola-warga', [
             'name' => 'Joko Widodo',
+            'no_kk' => '6171018888880001',
             'nik' => '6171019999990001',
+            'alamat' => 'Jl. Parit Mayor No. 10',
             'email' => 'joko@paritmayor.test',
             'rt' => '03',
             'rw' => '01',
@@ -129,7 +131,9 @@ class KelolaWargaTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'name' => 'Joko Widodo',
+            'no_kk' => '6171018888880001',
             'nik' => '6171019999990001',
+            'alamat' => 'Jl. Parit Mayor No. 10',
             'email' => 'joko@paritmayor.test',
             'role' => 'warga',
             'rt' => '03',
@@ -157,7 +161,9 @@ class KelolaWargaTest extends TestCase
 
         $response = $this->actingAs($admin)->post('/admin/kelola-warga', [
             'name' => 'Duplikat Warga',
+            'no_kk' => '6171018888880001',
             'nik' => '6171019999990001',
+            'alamat' => 'Jl. Parit Mayor No. 12',
             'email' => 'unique@paritmayor.test',
             'rt' => '03',
             'rw' => '01',
@@ -166,12 +172,35 @@ class KelolaWargaTest extends TestCase
         $response->assertSessionHasErrors(['nik']);
     }
 
+    public function test_admin_cannot_create_warga_with_duplicate_no_kk(): void
+    {
+        $admin = $this->admin();
+        User::factory()->create([
+            'no_kk' => '6171018888880001',
+            'role' => 'warga',
+        ]);
+
+        $response = $this->actingAs($admin)->post('/admin/kelola-warga', [
+            'name' => 'Warga KK Sama',
+            'no_kk' => '6171018888880001',
+            'nik' => '6171019999990009',
+            'alamat' => 'Jl. Parit Mayor No. 15',
+            'email' => 'kksama@paritmayor.test',
+            'rt' => '03',
+            'rw' => '01',
+        ]);
+
+        $response->assertSessionHasErrors(['no_kk']);
+    }
+
     public function test_admin_can_update_warga(): void
     {
         $admin = $this->admin();
         $warga = User::factory()->create([
             'name' => 'Nama Lama',
+            'no_kk' => '6171017777770001',
             'nik' => '6171018888880001',
+            'alamat' => 'Alamat Lama',
             'email' => 'lama@paritmayor.test',
             'role' => 'warga',
             'rt' => '01',
@@ -181,7 +210,9 @@ class KelolaWargaTest extends TestCase
 
         $response = $this->actingAs($admin)->put("/admin/kelola-warga/{$warga->id}", [
             'name' => 'Nama Baru',
+            'no_kk' => '6171017777770002',
             'nik' => '6171018888880001',
+            'alamat' => 'Alamat Baru',
             'email' => 'baru@paritmayor.test',
             'rt' => '04',
             'rw' => '02',
@@ -193,6 +224,8 @@ class KelolaWargaTest extends TestCase
 
         $warga->refresh();
         $this->assertSame('Nama Baru', $warga->name);
+        $this->assertSame('6171017777770002', $warga->no_kk);
+        $this->assertSame('Alamat Baru', $warga->alamat);
         $this->assertSame('baru@paritmayor.test', $warga->email);
         $this->assertSame('04', $warga->rt);
         $this->assertSame('02', $warga->rw);
@@ -313,5 +346,49 @@ class KelolaWargaTest extends TestCase
         $warga2->refresh();
         $this->assertNull($warga1->verified_at);
         $this->assertNull($warga2->verified_at);
+    }
+
+    public function test_admin_can_reset_warga_vote(): void
+    {
+        $admin = $this->admin();
+        $kandidat = Kandidat::factory()->create();
+        $warga = User::factory()->create(['role' => 'warga']);
+        $vote = Vote::factory()->create(['user_id' => $warga->id, 'kandidat_id' => $kandidat->id]);
+
+        $this->assertTrue($warga->hasVoted());
+
+        $response = $this->actingAs($admin)->post("/admin/kelola-warga/{$warga->id}/reset-vote");
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $this->assertFalse($warga->fresh()->hasVoted());
+        $this->assertDatabaseMissing('votes', ['id' => $vote->id]);
+
+        // Activity log recorded
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'batalkan_voting',
+            'user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_admin_can_bulk_reset_warga_votes(): void
+    {
+        $admin = $this->admin();
+        $kandidat = Kandidat::factory()->create();
+        $warga1 = User::factory()->create(['role' => 'warga']);
+        $warga2 = User::factory()->create(['role' => 'warga']);
+        Vote::factory()->create(['user_id' => $warga1->id, 'kandidat_id' => $kandidat->id]);
+        Vote::factory()->create(['user_id' => $warga2->id, 'kandidat_id' => $kandidat->id]);
+
+        $response = $this->actingAs($admin)->post('/admin/kelola-warga/bulk', [
+            'action' => 'batal_voting',
+            'ids' => [$warga1->id, $warga2->id],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $this->assertFalse($warga1->fresh()->hasVoted());
+        $this->assertFalse($warga2->fresh()->hasVoted());
     }
 }

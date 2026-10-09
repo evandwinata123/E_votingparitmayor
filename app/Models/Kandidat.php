@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['no_urut', 'nama_ketua', 'nama_wakil', 'visi_misi', 'foto'])]
+#[Fillable(['no_urut', 'nama_ketua', 'nama_wakil', 'alamat', 'rt', 'rw', 'visi_misi', 'foto'])]
 class Kandidat extends Model
 {
     /** @use HasFactory<KandidatFactory> */
@@ -38,6 +38,18 @@ class Kandidat extends Model
     public function getLabelAttribute(): string
     {
         return $this->no_urut.'. '.$this->nama_ketua.' - '.$this->nama_wakil;
+    }
+
+    /**
+     * Get candidate's RT/RW label, e.g. "RT 01 / RW 02".
+     */
+    public function getWilayahAttribute(): string
+    {
+        if ($this->rt === null || $this->rw === null) {
+            return '-';
+        }
+
+        return 'RT '.$this->rt.' / RW '.$this->rw;
     }
 
     /**
