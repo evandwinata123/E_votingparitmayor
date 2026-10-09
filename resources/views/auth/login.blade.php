@@ -6,6 +6,7 @@
     <title>Login - E-Voting Kelurahan Parit Mayor</title>
     
     <!-- Google Fonts & Font Awesome Icons -->
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/logoparma.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -102,10 +103,10 @@
         <div class="text-center mb-7 pt-2">
             <!-- Seal / Emblem Icon -->
             <div class="relative inline-block mb-3">
-                <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-brand-800 via-brand-700 to-emerald-600 flex items-center justify-center text-white font-extrabold text-2xl shadow-lg shadow-brand-900/30 ring-4 ring-emerald-50">
-                    <svg class="w-9 h-9 text-emerald-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
+                <div class="relative inline-block mb-3">
+                    <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-brand-800 via-brand-700 to-emerald-600 flex items-center justify-center shadow-lg shadow-brand-900/30 ring-4 ring-emerald-50 overflow-hidden ">
+                        <img src="{{ asset('images/logoparma.png') }}" alt="Logo E-Voting" class="w-full h-full object-contain">
+                    </div>
                 </div>
                 <!-- Badge Count / Status -->
                 <span class="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-[10px] font-bold text-slate-900 ring-2 ring-white" title="Kelurahan Parit Mayor">
@@ -244,10 +245,12 @@ if (! isset($errors)) {
 
         <!-- Footnote Info -->
         <div class="mt-6 pt-5 border-t border-slate-100 text-center space-y-2">
-            <p class="text-xs text-slate-500">
-                Kendala atau lupa password? <br>
-                <span class="text-slate-700 font-medium">Hubungi Panitia / Super Admin Kelurahan.</span>
-            </p>
+            <a href="https://wa.me/6285652247129?text=Halo%20Admin,%20saya%20mengalami%20kendala."
+   target="_blank"
+   rel="noopener noreferrer"
+   class="text-sm font-semibold text-green-600 hover:underline">
+    Klik Disini > untuk Bantuan / Hubungi Admin
+</a>
 
             
         </div>

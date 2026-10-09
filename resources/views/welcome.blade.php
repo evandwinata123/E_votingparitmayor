@@ -3,9 +3,10 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>E-Voting - Kelurahan Parit Mayor</title>
+        <title>E-Voting - Kelurahan ParitMayor</title>
 
         <!-- Google Fonts: Plus Jakarta Sans -->
+         <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/logoparma.png') }}">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -117,8 +118,8 @@
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
                 <!-- Logo & Brand Name -->
                 <a href="{{ url('/') }}" class="flex items-center gap-3.5 group">
-                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-800 via-brand-700 to-brand-500 flex items-center justify-center text-gold-300 font-black text-xl shadow-md shadow-brand-700/25 ring-2 ring-gold-400 group-hover:scale-105 transition-transform duration-200">
-                        EV
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-800 via-brand-700 to-brand-500 flex items-center justify-center shadow-md shadow-brand-700/25 ring-2 ring-gold-400 group-hover:scale-105 transition-transform duration-200 overflow-hidden p-1.5">
+                        <img src="{{ asset('images/logoparma.png') }}" alt="Logo E-Voting" class="w-full h-full object-contain">
                     </div>
                     <div class="flex flex-col">
                         <span class="font-bold text-lg leading-tight tracking-tight text-brand-800">E-Voting</span>

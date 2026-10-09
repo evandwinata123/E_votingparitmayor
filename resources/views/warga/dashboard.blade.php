@@ -86,18 +86,45 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
             background: rgba(255,255,255,.18);
         }
         .hero-top { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 1; }
-        .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: var(--green-dark); }
-        .brand-logo {
-            width: 30px; height: 30px; border-radius: 9px; background: var(--white);
-            display: flex; align-items: center; justify-content: center; font-size: 15px;
-            box-shadow: 0 2px 8px rgba(0,0,0,.1);
-        }
+        .brand { 
+    display: flex; 
+    align-items: center; 
+    gap: 8px; 
+    font-weight: 800; 
+    font-size: 16px; 
+    color: var(--green-dark); 
+}
+
+/* Mengatur ukuran wadah logo tanpa bingkai & shadow */
+.brand-logo {
+    width: 40px; 
+    height: 40px;
+    display: flex; 
+    align-items: center; 
+    justify-content: center;
+}
+
+/* Memastikan gambar logo pas & proporsional */
+.brand-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
         .hero-actions { display: flex; align-items: center; gap: 8px; }
         .icon-chip {
             width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.75);
             display: flex; align-items: center; justify-content: center; border: none; color: var(--green-dark);
         }
         .icon-chip button, button.icon-chip { cursor: pointer; }
+        .logout-btn {
+            display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
+            border-radius: 999px; background: rgba(255,255,255,.9); border: 1px solid rgba(31,157,85,.25);
+            color: var(--green-dark); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,.08); transition: background .15s ease, transform .1s ease;
+        }
+        .logout-btn:hover { background: #fff; }
+        .logout-btn:active { transform: scale(.97); }
+        .logout-btn svg { width: 17px; height: 17px; }
         .hero-title { margin-top: 22px; font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.2; position: relative; z-index: 1; }
         .hero-sub { font-size: 13.5px; color: #274533; margin-top: 2px; position: relative; z-index: 1; }
         .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; position: relative; z-index: 1; }
@@ -327,14 +354,17 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
     <header class="hero">
         <div class="hero-top">
             <div class="brand">
-                <div class="brand-logo">✅</div>
-                <span>e-VOTE Parit Mayor</span>
-            </div>
+    <div class="brand-logo">
+        <img src="{{ asset('images/logoparma.png') }}" alt="Logo E-Voting">
+    </div>
+    <span>E-VOTE Paritmayor</span>
+</div>
             <div class="hero-actions">
-                <form method="POST" action="<?php echo route('logout'); ?>">
+                <form method="POST" action="<?php echo route('logout'); ?>" onsubmit="return confirm('Yakin ingin keluar dari akun? Pastikan Anda sudah menyelesaikan pilihan Anda.');">
                     <?php echo csrf_field(); ?>
-                    <button type="submit" class="icon-chip" title="Keluar dari akun" aria-label="Logout">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <button type="submit" class="logout-btn" title="Keluar dari akun" aria-label="Keluar dari akun">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        Keluar
                     </button>
                 </form>
             </div>
@@ -344,7 +374,13 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
         <p class="hero-sub">Mari gunakan hak suaramu hari ini</p>
         <div class="hero-meta">
             <span class="pill">🆔 <?php echo $esc(\App\Models\User::maskNik($currentUser?->nik)); ?></span>
-            <span class="pill">📍 <?php echo $esc($currentUser?->wilayah ?? 'RT - / RW -'); ?></span>
+            <span class="pill inline-flex items-center gap-2">
+                <img src="/images/location.png"
+                alt="Lokasi" 
+                style="width: 16px; height: 16px; object-fit: contain;">
+
+                <?php echo $esc($currentUser?->wilayah ?? 'RT - / RW -'); ?>
+            </span>
         </div>
     </header>
 
@@ -537,6 +573,12 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                         <button type="button" class="btn" onclick="switchTab('beranda'); setTimeout(goVote, 150);">Ke Halaman Pemilihan</button>
                     </div>
                 <?php endif; ?>
+
+                <form method="POST" action="<?php echo route('logout'); ?>" class="no-print" style="margin-top:16px;"
+                      onsubmit="return confirm('Yakin ingin keluar dari akun? Pastikan Anda sudah menyelesaikan pilihan Anda.');">
+                    <?php echo csrf_field(); ?>
+                    <button type="submit" class="btn ghost" style="width:100%;">Keluar dari Akun</button>
+                </form>
             </section>
         </div>
 
