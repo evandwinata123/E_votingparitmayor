@@ -56,7 +56,42 @@ $palettes = ['#1f9d55', '#f5c518', '#146c3a', '#c8862d', '#8fd66a'];
 
 $sesi = $stats['sesi'];
 $sesiClass = 'is-'.$sesi['status'];
+$sesiRingkasan = $stats['sesi_ringkasan'] ?? null;
+$sesiKendali = $stats['sesi_kendali'] ?? [];
+$hasSesi = $sesiRingkasan !== null && ($sesiRingkasan['total'] ?? 0) > 0;
+$sesiStatusDot = [
+    'dibuka' => '🟢',
+    'scheduled' => '🟡',
+    'ditutup' => '⏸️',
+    'selesai' => '🏁',
+];
+$sesiStatusLabel = [
+    'dibuka' => 'Sedang berlangsung',
+    'scheduled' => 'Terjadwal',
+    'ditutup' => 'Ditutup sementara',
+    'selesai' => 'Selesai',
+];
 $canManageWarga = Route::has('admin.kelola-warga');
+$canManageSesi = Route::has('admin.kelola-pemilihan');
+$canLihatHasil = Route::has('admin.hasil-voting');
+
+// Ringkasan multi-sesi (model baru). Bila belum ada sesi, tampilkan fallback global.
+$sesiRingkasan = $stats['sesi_ringkasan'] ?? [
+    'total' => 0, 'aktif' => 0, 'terjadwal' => 0, 'ditutup' => 0, 'selesai' => 0, 'sesi_aktif' => [],
+];
+$adaSesi = ($sesiRingkasan['total'] ?? 0) > 0;
+$sesiAktifList = $sesiRingkasan['sesi_aktif'] ?? [];
+
+// Bila ada sesi aktif, banner mengikuti status multi-sesi (wilayah berlangsung),
+// bukan lagi satu status global. Judul pun menyesuaikan.
+if ($adaSesi && ($sesiRingkasan['aktif'] ?? 0) > 0) {
+    $sesiClass = 'is-dibuka';
+}
+$bannerJudul = $adaSesi
+    ? (! empty($sesiAktifList)
+        ? count($sesiAktifList).' sesi sedang berlangsung'
+        : 'Multi-Sesi Pemilihan per Wilayah (RT/RW)')
+    : $sesi['judul'];
 
 // Jam tersibuk untuk keterangan grafik aktivitas.
 $peak = null;
@@ -129,700 +164,8 @@ $quickActions = [
     ],
 ];
 
-$sesiButtons = [
-    'dibuka' => 'Dibuka',
-    'ditutup' => 'Ditutup Sementara',
-    'selesai' => 'Selesai',
-];
 ?>
-<style>
-    :root {
-        --br-green: #1f9d55;
-        --br-green-dark: #146c3a;
-        --br-green-soft: #e7f6ec;
-        --br-yellow: #f5c518;
-        --br-yellow-dark: #8a6a00;
-        --br-yellow-soft: #fff6d6;
-        --br-red: #d64545;
-        --br-red-soft: #fef2f2;
-        --br-ink: #16241b;
-        --br-muted: #62726a;
-        --br-faint: #98a2b3;
-        --br-line: #e2ebe5;
-        --br-line-soft: #eef3ef;
-        --br-bg: #f5f8f4;
-        --br-surface: #ffffff;
-        --br-radius: 16px;
-        --br-radius-sm: 11px;
-        --br-shadow: 0 4px 16px rgba(20, 108, 58, 0.07);
-    }
 
-    .br-topbar [hidden],
-    .br-main [hidden] { display: none !important; }
-
-    .br-topbar :focus-visible,
-    .br-main :focus-visible {
-        outline: 3px solid rgba(245, 197, 24, 0.7);
-        outline-offset: 2px;
-    }
-
-    @keyframes br-pulse {
-        0%   { box-shadow: 0 0 0 0 currentColor; }
-        70%  { box-shadow: 0 0 0 7px transparent; }
-        100% { box-shadow: 0 0 0 0 transparent; }
-    }
-
-    /* ================================================================ */
-    /* Topbar                                                            */
-    /* ================================================================ */
-    .br-topbar {
-        position: sticky;
-        top: 0;
-        z-index: 40;
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        padding: 12px 28px;
-        background: var(--br-surface);
-        border-bottom: 1px solid var(--br-line);
-        box-shadow: 0 2px 10px rgba(20, 108, 58, 0.05);
-    }
-
-    .br-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-
-    .br-logo {
-        position: relative;
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        width: 38px;
-        height: 38px;
-        border-radius: 11px;
-        background: linear-gradient(135deg, var(--br-green), var(--br-green-dark));
-        color: #fff;
-        font-size: 14px;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        box-shadow: 0 3px 8px rgba(31, 157, 85, 0.3);
-    }
-
-    .br-logo::after {
-        content: "";
-        position: absolute;
-        right: -3px;
-        top: -3px;
-        width: 11px;
-        height: 11px;
-        border-radius: 50%;
-        background: var(--br-yellow);
-        border: 2px solid #fff;
-    }
-
-    .br-brand-text { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
-    .br-brand-text strong { font-size: 15px; color: var(--br-ink); }
-    .br-brand-text span { font-size: 11.5px; color: var(--br-muted); }
-
-    .br-search {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex: 1 1 320px;
-        max-width: 420px;
-        padding: 6px 6px 6px 12px;
-        background: var(--br-bg);
-        border: 1px solid var(--br-line);
-        border-radius: 999px;
-        transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
-    }
-
-    .br-search:focus-within {
-        background: #fff;
-        border-color: var(--br-green);
-        box-shadow: 0 0 0 3px rgba(31, 157, 85, 0.14);
-    }
-
-    .br-search > svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--br-muted); }
-
-    .br-search input {
-        flex: 1;
-        min-width: 0;
-        border: 0;
-        outline: 0;
-        background: transparent;
-        font: inherit;
-        font-size: 13.5px;
-        color: var(--br-ink);
-    }
-
-    .br-search button {
-        border: 0;
-        border-radius: 999px;
-        padding: 6px 16px;
-        background: var(--br-green);
-        color: #fff;
-        font: inherit;
-        font-size: 12.5px;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
-    .br-search button:hover { background: var(--br-green-dark); }
-
-    .br-topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-
-    .br-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: var(--br-bg);
-        border: 1px solid var(--br-line);
-        color: #3d4a42;
-        font-size: 12px;
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    .br-pill svg { width: 13px; height: 13px; }
-    .br-pill--ok { background: var(--br-green-soft); border-color: #bfe3cc; color: var(--br-green-dark); }
-
-    .br-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--br-green);
-        color: rgba(31, 157, 85, 0.5);
-        animation: br-pulse 2s infinite;
-    }
-
-    /* Profil ---------------------------------------------------------- */
-    .br-profile { position: relative; }
-
-    .br-profile-btn {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        padding: 4px 10px 4px 4px;
-        border: 1px solid var(--br-line);
-        border-radius: 999px;
-        background: #fff;
-        font: inherit;
-        cursor: pointer;
-    }
-
-    .br-profile-btn:hover { background: var(--br-bg); }
-
-    .br-avatar {
-        display: grid;
-        place-items: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        background: var(--br-yellow);
-        color: #3d2e00;
-        font-size: 12.5px;
-        font-weight: 800;
-    }
-
-    .br-profile-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
-    .br-profile-meta strong { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--br-ink); }
-    .br-profile-meta small { font-size: 11px; color: var(--br-muted); }
-
-    .br-profile-btn > svg { width: 14px; height: 14px; color: var(--br-muted); transition: transform 0.2s; }
-    .br-profile-btn[aria-expanded="true"] > svg { transform: rotate(180deg); }
-
-    .br-profile-menu {
-        position: absolute;
-        right: 0;
-        top: calc(100% + 8px);
-        z-index: 60;
-        width: 240px;
-        padding: 8px;
-        background: #fff;
-        border: 1px solid var(--br-line);
-        border-radius: 14px;
-        box-shadow: 0 14px 34px rgba(20, 60, 40, 0.16);
-    }
-
-    .br-profile-card { margin-bottom: 6px; padding: 6px 8px 10px; border-bottom: 1px solid var(--br-line-soft); }
-    .br-profile-card strong { display: block; font-size: 13.5px; color: var(--br-ink); }
-    .br-profile-card span { font-size: 12px; color: var(--br-muted); }
-
-    .br-profile-menu form { margin: 0; }
-
-    .br-profile-menu button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        padding: 9px 10px;
-        border: 0;
-        border-radius: 9px;
-        background: transparent;
-        color: #b42318;
-        font: inherit;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    .br-profile-menu button:hover { background: var(--br-red-soft); }
-    .br-profile-menu svg { width: 15px; height: 15px; }
-
-    /* ================================================================ */
-    /* Halaman                                                           */
-    /* ================================================================ */
-    .br-main { display: block; max-width: 1440px; margin: 0 auto; padding: 24px 28px 48px; }
-
-    .br-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-    .br-heading h1 { margin: 0; font-size: 24px; font-weight: 800; color: var(--br-ink); }
-    .br-heading p { margin: 4px 0 0; font-size: 13.5px; color: var(--br-muted); }
-
-    .br-date {
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: var(--br-yellow-soft);
-        border: 1px solid #f3dc86;
-        color: var(--br-yellow-dark);
-        font-size: 12.5px;
-        font-weight: 700;
-    }
-
-    /* ---- Kartu dasar & kepala kartu ---- */
-    .br-card {
-        background: var(--br-surface);
-        border: 1px solid var(--br-line);
-        border-radius: var(--br-radius);
-        padding: 20px;
-        box-shadow: var(--br-shadow);
-    }
-
-    .br-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-
-    .br-card-head h2 {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        margin: 0;
-        font-size: 15.5px;
-        font-weight: 700;
-        color: var(--br-ink);
-    }
-
-    .br-card-head h2::before {
-        content: "";
-        width: 4px;
-        height: 16px;
-        border-radius: 3px;
-        background: var(--br-yellow);
-    }
-
-    .br-hint { margin-left: auto; font-size: 11.5px; color: var(--br-muted); }
-
-    .br-live {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        margin-left: auto;
-        padding: 4px 10px;
-        border-radius: 999px;
-        background: var(--br-green-soft);
-        border: 1px solid #bfe3cc;
-        color: var(--br-green-dark);
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .br-live::before {
-        content: "";
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--br-green);
-        color: rgba(31, 157, 85, 0.5);
-        animation: br-pulse 2s infinite;
-    }
-
-    .br-empty { padding: 14px 6px; font-size: 13px; color: var(--br-faint); text-align: center; }
-
-    /* ---- Hasil cek NIK ---- */
-    .br-nik-result { margin-top: 18px; }
-
-    .br-nik-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; }
-    .br-nik-grid div { padding: 10px 12px; background: var(--br-bg); border: 1px solid var(--br-line-soft); border-radius: 10px; }
-    .br-nik-grid dt { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--br-faint); }
-    .br-nik-grid dd { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--br-ink); }
-    .br-nik-empty { margin: 0; font-size: 13px; color: var(--br-muted); }
-    .br-nik-error { margin: 0; font-size: 13px; font-weight: 600; color: #b42318; }
-
-    .br-link-btn { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--br-green); cursor: pointer; }
-
-    /* ================================================================ */
-    /* Banner sesi                                                       */
-    /* ================================================================ */
-    .br-banner {
-        --br-fg: #fff;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 16px 24px;
-        margin: 20px 0;
-        padding: 20px 24px;
-        border-radius: 20px;
-        color: var(--br-fg);
-        box-shadow: 0 8px 24px rgba(20, 108, 58, 0.16);
-    }
-
-    .br-banner.is-dibuka    { background: linear-gradient(120deg, #146c3a 0%, #1f9d55 60%, #5fbf4e 100%); }
-    .br-banner.is-scheduled { background: linear-gradient(120deg, #2f6f55 0%, #4a9374 100%); }
-    .br-banner.is-ditutup   { --br-fg: #3d2e00; background: linear-gradient(120deg, #f5c518 0%, #ffdf5c 100%); box-shadow: 0 8px 24px rgba(245, 197, 24, 0.3); }
-    .br-banner.is-selesai   { background: linear-gradient(120deg, #3a4750 0%, #55636e 100%); box-shadow: 0 8px 24px rgba(58, 71, 80, 0.2); }
-
-    .br-banner-info { flex: 1 1 320px; min-width: 0; }
-
-    .br-banner-status {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        opacity: 0.92;
-    }
-
-    .br-banner-status::before {
-        content: "";
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        background: currentColor;
-        animation: br-pulse 2s infinite;
-    }
-
-    .br-banner-title { margin: 6px 0 4px; font-size: 20px; font-weight: 800; line-height: 1.25; }
-    .br-banner-info p { margin: 0; font-size: 13.5px; line-height: 1.5; opacity: 0.95; }
-
-    .br-banner-switch {
-        display: inline-flex;
-        gap: 4px;
-        margin-left: auto;
-        padding: 4px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-    }
-
-    .br-banner.is-ditutup .br-banner-switch { background: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.12); }
-
-    .br-banner-switch button {
-        border: 0;
-        border-radius: 999px;
-        padding: 8px 16px;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        font-size: 12.5px;
-        font-weight: 700;
-        opacity: 0.9;
-        cursor: pointer;
-        transition: background 0.15s, opacity 0.15s;
-    }
-
-    .br-banner-switch button:hover { background: rgba(255, 255, 255, 0.22); opacity: 1; }
-    .br-banner-switch button:disabled { cursor: wait; opacity: 0.6; }
-
-    .br-banner-switch button.is-active {
-        background: var(--br-yellow);
-        color: #3d2e00;
-        opacity: 1;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-    }
-
-    .br-banner.is-ditutup .br-banner-switch button.is-active { background: #fff; }
-
-    /* ================================================================ */
-    /* Statistik                                                         */
-    /* ================================================================ */
-    .br-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
-
-    .br-stat { position: relative; overflow: hidden; padding: 18px 20px; }
-
-    .br-stat::after {
-        content: "";
-        position: absolute;
-        right: -30px;
-        top: -30px;
-        width: 110px;
-        height: 110px;
-        border-radius: 50%;
-        background: var(--br-soft);
-    }
-
-    .br-stat > * { position: relative; z-index: 1; }
-
-    .br-stat-head { display: flex; align-items: center; gap: 10px; }
-
-    .br-stat-ico {
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        width: 38px;
-        height: 38px;
-        border-radius: 11px;
-        background: var(--br-soft);
-        color: var(--br-accent);
-    }
-
-    .br-stat-ico svg { width: 19px; height: 19px; }
-    .br-stat-label { font-size: 12.5px; font-weight: 700; color: var(--br-muted); }
-    .br-stat-value { margin: 12px 0 2px; font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--br-ink); }
-    .br-stat-value small { margin-left: 4px; font-size: 14px; font-weight: 600; color: var(--br-muted); }
-    .br-stat-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--br-muted); }
-
-    .br-progress { margin-top: 12px; height: 7px; border-radius: 999px; background: var(--br-line-soft); overflow: hidden; }
-    .br-progress span { display: block; height: 100%; border-radius: inherit; transition: width 0.6s ease; }
-
-    /* ================================================================ */
-    /* Aksi cepat                                                        */
-    /* ================================================================ */
-    .br-quick { margin-bottom: 20px; }
-
-    .br-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-
-    .br-action {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        padding: 12px 14px;
-        border: 1px solid var(--br-line);
-        border-radius: var(--br-radius-sm);
-        background: #fff;
-        color: var(--br-ink);
-        font: inherit;
-        text-align: left;
-        text-decoration: none;
-        cursor: pointer;
-        transition: border-color 0.15s, background 0.15s, transform 0.1s;
-    }
-
-    .br-action:hover { border-color: var(--br-green); background: var(--br-green-soft); transform: translateY(-1px); }
-    .br-action:active { transform: translateY(0); }
-    .br-action:disabled { opacity: 0.5; cursor: not-allowed; transform: none; background: var(--br-bg); border-color: var(--br-line); }
-
-    .br-action-ico {
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        background: var(--br-yellow-soft);
-        color: var(--br-yellow-dark);
-    }
-
-    .br-action:hover .br-action-ico { background: var(--br-yellow); color: #3d2e00; }
-    .br-action-ico svg { width: 18px; height: 18px; }
-    .br-action-text strong { display: block; font-size: 13.5px; font-weight: 700; }
-    .br-action-text small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--br-muted); }
-
-    /* ================================================================ */
-    /* Grid, grafik, legenda                                             */
-    /* ================================================================ */
-    .br-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; align-items: start; }
-    .br-grid + .br-grid { margin-top: 16px; }
-    .br-col-4 { grid-column: span 4; }
-    .br-col-6 { grid-column: span 6; }
-    .br-col-8 { grid-column: span 8; }
-
-    .br-chart-wrap { position: relative; }
-
-    .br-doughnut-center {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        pointer-events: none;
-    }
-
-    .br-doughnut-center strong { font-size: 26px; font-weight: 800; line-height: 1.1; color: var(--br-ink); }
-    .br-doughnut-center span { font-size: 11px; color: var(--br-muted); }
-
-    .br-legend { display: flex; flex-direction: column; gap: 9px; margin: 14px 0 0; padding: 0; list-style: none; }
-
-    .br-legend li {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        border: 1px solid var(--br-line-soft);
-        border-radius: 10px;
-        background: #fbfdfb;
-    }
-
-    .br-legend-dot { width: 11px; height: 11px; flex-shrink: 0; border-radius: 4px; }
-    .br-legend-name { flex: 1; min-width: 0; }
-
-    .br-legend-name strong,
-    .br-legend-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .br-legend-name strong { font-size: 13.5px; color: var(--br-ink); }
-    .br-legend-name span { font-size: 11.5px; color: var(--br-muted); }
-    .br-legend-value { flex-shrink: 0; text-align: right; }
-    .br-legend-value strong { display: block; font-size: 14px; color: var(--br-ink); }
-    .br-legend-value span { font-size: 11.5px; color: var(--br-muted); }
-
-    .br-key { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; font-size: 11.5px; color: var(--br-muted); }
-    .br-key i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 3px; vertical-align: -1px; }
-
-    /* ================================================================ */
-    /* Feed, tabel, status sistem                                        */
-    /* ================================================================ */
-    .br-feed { display: flex; flex-direction: column; gap: 4px; max-height: 430px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-    .br-feed-item { display: flex; gap: 11px; padding: 9px 8px; border-radius: 10px; }
-    .br-feed-item:hover { background: var(--br-bg); }
-
-    .br-feed-ico { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; }
-    .br-feed-ico svg { width: 15px; height: 15px; }
-    .br-feed-ico.is-suara { background: var(--br-green-soft); color: var(--br-green-dark); }
-    .br-feed-ico.is-log { background: var(--br-yellow-soft); color: var(--br-yellow-dark); }
-    .br-feed-ico.is-sesi { background: #ffe9c2; color: #9a5b00; }
-
-    .br-feed-body { flex: 1; min-width: 0; }
-    .br-feed-title { margin: 0; font-size: 13px; line-height: 1.45; color: var(--br-ink); }
-    .br-feed-meta { margin: 2px 0 0; font-size: 11.5px; color: var(--br-faint); }
-    .br-feed-meta time { font-variant-numeric: tabular-nums; }
-
-    .br-table-wrap { overflow-x: auto; }
-    .br-table { width: 100%; border-collapse: collapse; font-size: 13.25px; }
-
-    .br-table th {
-        padding: 10px 12px;
-        background: var(--br-green-soft);
-        border-bottom: 1px solid var(--br-line);
-        color: var(--br-green-dark);
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-align: left;
-        text-transform: uppercase;
-        white-space: nowrap;
-    }
-
-    .br-table th:first-child { border-radius: 10px 0 0 10px; }
-    .br-table th:last-child { border-radius: 0 10px 10px 0; }
-    .br-table td { padding: 11px 12px; border-bottom: 1px solid var(--br-line-soft); color: #344054; }
-    .br-table tbody tr:last-child td { border-bottom: 0; }
-    .br-table tbody tr:hover { background: #fbfdfb; }
-
-    .br-nik {
-        padding: 3px 7px;
-        border-radius: 6px;
-        background: var(--br-bg);
-        font-family: Consolas, "Courier New", monospace;
-        font-size: 12.75px;
-        letter-spacing: 0.03em;
-        color: var(--br-ink);
-    }
-
-    .br-badge { display: inline-flex; align-items: center; padding: 4px 10px; border: 1px solid; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
-    .br-badge--sudah { background: var(--br-green-soft); border-color: #bfe3cc; color: var(--br-green-dark); }
-    .br-badge--belum { background: var(--br-yellow-soft); border-color: #f3dc86; color: var(--br-yellow-dark); }
-
-    .br-sistem { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-
-    .br-sistem li {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 12px;
-        border: 1px solid var(--br-line-soft);
-        border-radius: 10px;
-        background: #fbfdfb;
-        font-size: 12.75px;
-    }
-
-    .br-sistem-label { color: #475467; }
-    .br-sistem-value { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--br-green-dark); }
-    .br-sistem-value::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    .br-sistem-value.is-bad { color: #b42318; }
-
-    /* ================================================================ */
-    /* Toast                                                             */
-    /* ================================================================ */
-    .br-toast {
-        position: fixed;
-        right: 24px;
-        bottom: 24px;
-        z-index: 90;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        max-width: 340px;
-        padding: 13px 16px;
-        border-radius: 14px;
-        background: var(--br-ink);
-        color: #fff;
-        font-size: 13px;
-        box-shadow: 0 14px 34px rgba(20, 60, 40, 0.32);
-        opacity: 0;
-        transform: translateY(140%);
-        transition: transform 0.3s ease, opacity 0.3s ease;
-    }
-
-    .br-toast.is-visible { opacity: 1; transform: translateY(0); }
-    .br-toast svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--br-yellow); }
-
-    /* ================================================================ */
-    /* Responsif                                                         */
-    /* ================================================================ */
-    @media (max-width: 1180px) {
-        .br-stats { grid-template-columns: repeat(2, 1fr); }
-        .br-col-4, .br-col-6, .br-col-8 { grid-column: span 12; }
-        .br-feed { max-height: none; }
-    }
-
-    @media (max-width: 768px) {
-        .br-topbar { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
-        .br-search { order: 3; flex: 1 1 100%; max-width: none; }
-        .br-profile-meta, .br-pill--desktop { display: none; }
-        .br-brand-text span { display: none; }
-        .br-main { padding: 18px 16px 36px; }
-        .br-banner { padding: 18px; }
-        .br-banner-switch { width: 100%; margin-left: 0; justify-content: center; flex-wrap: wrap; }
-        .br-key { display: none; }
-    }
-
-    @media (max-width: 480px) {
-        .br-stats { gap: 10px; }
-        .br-stat { padding: 14px; }
-        .br-stat-ico { width: 32px; height: 32px; }
-        .br-stat-label { font-size: 12px; }
-        .br-stat-value { margin-top: 10px; font-size: 24px; }
-        .br-stat-value small { display: block; margin: 2px 0 0; font-size: 12px; }
-        .br-stat-sub { font-size: 11.5px; }
-    }
-
-    /* ================================================================ */
-    /* Cetak (laporan / export PDF)                                      */
-    /* ================================================================ */
-    @media print {
-        .sb-sidebar, .sb-hamburger, .sb-backdrop, .br-topbar, .br-banner-switch,
-        .br-quick, .br-live, #br-toast, #br-nik-panel { display: none !important; }
-        .sb-shell { margin-left: 0 !important; }
-        .br-main { max-width: none; padding: 0; }
-        .br-card { break-inside: avoid; box-shadow: none; }
-        body { background: #fff; }
-    }
-</style>
 
 <!-- ================================================================== -->
 <!-- Topbar                                                              -->
@@ -876,6 +219,10 @@ $sesiButtons = [
                     <strong><?= $esc($currentUser?->name) ?></strong>
                     <span><?= $esc($roleLabel) ?> &middot; NIK <?= $esc(User::maskNik($currentUser?->nik)) ?></span>
                 </div>
+                <?php $brProfileRoute = $role === 'superadmin' ? 'superadmin.profile' : 'admin.profile'; ?>
+                <?php if (Route::has($brProfileRoute)) : ?>
+                    <a class="br-profile-link" href="<?= route($brProfileRoute) ?>"><?= $icon('shield') ?> Profil Saya</a>
+                <?php endif; ?>
                 <form method="post" action="<?= url('/logout') ?>">
                     <?= csrf_field() ?>
                     <button type="submit"><?= $icon('logout') ?> Logout</button>
@@ -895,6 +242,73 @@ $sesiButtons = [
         <span class="br-date"><?= $esc($tanggal) ?></span>
     </div>
 
+    <!-- Hero Kendali Sesi (gaya disamakan dengan Hasil Voting) -->
+    <section class="br-hero" aria-label="Kendali sesi pemilihan">
+        <div class="br-hero-top">
+            <div>
+                <span class="br-hero-status <?= $esc($sesiClass) ?>">
+                    <span class="br-status-dot" aria-hidden="true"></span>
+                    <?= strtoupper($esc($sesi['label'])) ?>
+                </span>
+                <?php if ($hasSesi) : ?>
+                    <div class="br-hero-chips">
+                        <span class="br-hero-chip"><strong><?= (int) $sesiRingkasan['aktif'] ?></strong>&nbsp;Berlangsung</span>
+                        <span class="br-hero-chip"><strong><?= (int) $sesiRingkasan['terjadwal'] ?></strong>&nbsp;Terjadwal</span>
+                        <span class="br-hero-chip"><strong><?= (int) $sesiRingkasan['selesai'] ?></strong>&nbsp;Selesai</span>
+                        <?php if ($canManageSesi) : ?>
+                            <a class="br-hero-manage" href="<?= route('admin.kelola-pemilihan') ?>">Kelola Sesi</a>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <span class="br-hero-updated">Diperbarui: <strong><?= date('d/m/Y H:i') ?></strong></span>
+        </div>
+        <h1><?= $esc($sesi['judul']) ?></h1>
+        <p>
+            <?php if ($hasSesi) : ?>
+                <?= (int) $sesiRingkasan['total'] ?> sesi wilayah terdaftar &bull; Kendali buka / tutup / perpanjang per RT&ndash;RW
+            <?php else : ?>
+                Kendali sesi pemilihan &bull; Buka / tutup / jadwalkan pemungutan suara
+            <?php endif; ?>
+        </p>
+        <div class="br-hero-actions">
+            <?php if ($canManageSesi) : ?>
+                <a class="br-btn br-btn-white" href="<?= route('admin.kelola-pemilihan') ?>">
+                    <?= $icon('clock') ?>
+                    Kelola Sesi
+                </a>
+            <?php endif; ?>
+            <?php if ($canLihatHasil) : ?>
+                <a class="br-btn br-btn-ghost" href="<?= route('admin.hasil-voting') ?>">
+                    <?= $icon('star') ?>
+                    Lihat Hasil
+                </a>
+            <?php endif; ?>
+            <?php if ($canManageWarga) : ?>
+                <a class="br-btn br-btn-ghost" href="<?= route('admin.kelola-warga') ?>">
+                    <?= $icon('users') ?>
+                    Kelola Warga
+                </a>
+            <?php endif; ?>
+        </div>
+        <?php if (! empty($sesiKendali)) : ?>
+            <div class="br-sesi-mini">
+                <?php foreach (array_slice($sesiKendali, 0, 6) as $mini) : ?>
+                    <div class="br-sesi-mini-card">
+                        <span class="br-mini-dot" aria-hidden="true"><?= $sesiStatusDot[$mini['status']] ?? '⚪' ?></span>
+                        <div style="min-width: 0;">
+                            <strong><?= $esc($mini['nama']) ?></strong>
+                            <small><?= $esc($mini['wilayah']) ?> &bull; <?= $esc($sesiStatusLabel[$mini['status']] ?? $mini['status']) ?></small>
+                        </div>
+                        <div class="br-sesi-mini-meta">
+                            <?= $fmt($mini['suara_count']) ?><small>suara</small>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+
     <!-- Hasil pencarian NIK (diisi oleh JS) -->
     <section class="br-card br-nik-result" id="br-nik-panel" hidden aria-live="polite">
         <div class="br-card-head">
@@ -910,7 +324,7 @@ $sesiButtons = [
     <section class="br-banner <?= $sesiClass ?>" id="br-banner" aria-label="Status sesi pemilihan">
         <div class="br-banner-info">
             <span class="br-banner-status" id="br-banner-status">Sesi Pemilihan <?= $esc($sesi['label']) ?></span>
-            <h2 class="br-banner-title"><?= $esc($sesi['judul']) ?></h2>
+            <h2 class="br-banner-title"><?= $esc($bannerJudul) ?></h2>
             <p>
                 Sesi pemilihan <?= $esc(mb_strtolower($sesi['label'])) ?> s/d jam
                 <strong><?= $esc($sesi['end_time']) ?> WIB</strong>
@@ -918,12 +332,32 @@ $sesiButtons = [
             </p>
         </div>
 
-        <form class="br-banner-switch" id="br-sesi-form" method="post" action="<?= route('admin.dashboard.sesi') ?>">
-            <?= csrf_field() ?>
-            <?php foreach ($sesiButtons as $value => $label): ?>
-                <button type="submit" name="status" value="<?= $value ?>" class="<?= $sesi['status'] === $value ? 'is-active' : '' ?>"><?= $label ?></button>
-            <?php endforeach; ?>
-        </form>
+        <?php if ($adaSesi): ?>
+            <div class="br-banner-sesi" id="br-sesi-summary" aria-label="Ringkasan sesi pemilihan">
+                <div class="br-sesi-badges">
+                    <span class="br-sesi-badge is-aktif">
+                        <strong id="br-sesi-aktif"><?= (int) $sesiRingkasan['aktif'] ?></strong> Aktif
+                    </span>
+                    <span class="br-sesi-badge is-terjadwal">
+                        <strong id="br-sesi-terjadwal"><?= (int) $sesiRingkasan['terjadwal'] ?></strong> Terjadwal
+                    </span>
+                    <span class="br-sesi-badge is-selesai">
+                        <strong id="br-sesi-selesai"><?= (int) $sesiRingkasan['selesai'] ?></strong> Selesai
+                    </span>
+                </div>
+                <?php if (! empty($sesiAktifList)): ?>
+                    <p class="br-sesi-aktif-note" id="br-sesi-aktif-note">
+                        Berlangsung:
+                        <?= $esc(implode(', ', array_map(fn ($s): string => $s['wilayah'], $sesiAktifList))) ?>
+                    </p>
+                <?php endif; ?>
+                <?php if ($canManageSesi): ?>
+                    <a class="br-sesi-manage" href="<?= route('admin.kelola-pemilihan') ?>">Kelola Sesi &amp; Jadwal</a>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <a class="br-sesi-manage" href="<?= route('admin.kelola-pemilihan') ?>">Kelola Sesi &amp; Jadwal</a>
+        <?php endif; ?>
     </section>
 
     <!-- Kartu ringkasan statistik -->
@@ -967,6 +401,8 @@ $sesiButtons = [
         </div>
     </section>
 
+   
+
     <!-- Grafik & panel monitoring -->
     <section class="br-grid" aria-label="Monitoring dan grafik">
         <!-- Perolehan suara -->
@@ -975,8 +411,8 @@ $sesiButtons = [
                 <h2>Perolehan Suara Paslon</h2>
                 <span class="br-live">Real-Time</span>
             </div>
-            <div class="br-chart-wrap">
-                <canvas id="chart-suara" height="210" aria-label="Grafik perolehan suara paslon" role="img"></canvas>
+            <div class="br-chart-wrap" style="height:210px">
+                <canvas id="chart-suara" aria-label="Grafik perolehan suara paslon" role="img"></canvas>
                 <div class="br-doughnut-center">
                     <strong id="chart-suara-total"><?= $fmt($stats['sudah']) ?></strong>
                     <span>Suara Masuk</span>
@@ -1012,8 +448,8 @@ $sesiButtons = [
                     <span><i style="background: #d64545;"></i>&lt;50%</span>
                 </span>
             </div>
-            <div class="br-chart-wrap">
-                <canvas id="chart-partisipasi" height="330" aria-label="Diagram batang partisipasi per RT/RW" role="img"></canvas>
+            <div class="br-chart-wrap" style="height:330px">
+                <canvas id="chart-partisipasi" aria-label="Diagram batang partisipasi per RT/RW" role="img"></canvas>
             </div>
         </article>
 
@@ -1023,16 +459,34 @@ $sesiButtons = [
                 <h2>Aktivitas Jam Pemilihan</h2>
                 <span class="br-hint" id="jam-hint"><?= $esc($peakText) ?></span>
             </div>
-            <div class="br-chart-wrap">
-                <canvas id="chart-jam" height="240" aria-label="Tren waktu voting per jam" role="img"></canvas>
+            <div class="br-chart-wrap" style="height:240px">
+                <canvas id="chart-jam" aria-label="Tren waktu voting per jam" role="img"></canvas>
             </div>
         </article>
 
         <!-- Log aktivitas & keamanan -->
         <article class="br-card br-col-6">
-            <div class="br-card-head">
+            <div class="br-card-head br-card-head--log">
                 <h2>Log Aktivitas &amp; Keamanan</h2>
-                <span class="br-live">Live</span>
+                <div class="br-card-actions">
+                    <span class="br-live">Live</span>
+                    <?php if (Route::has('admin.activity-logs')) : ?>
+                        <a class="br-btn-card" href="<?= route('admin.activity-logs') ?>">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <span>Lihat Semua Aktivitas</span>
+                        </a>
+                    <?php endif; ?>
+                    <?php if (Route::has('admin.activity-logs.destroy')) : ?>
+                        <form method="POST" action="<?= route('admin.activity-logs.destroy') ?>" onsubmit="return confirm('Hapus SELURUH log aktivitas? Tindakan ini tidak bisa dibatalkan.');">
+                            <?= csrf_field() ?>
+                            <?= method_field('DELETE') ?>
+                            <button type="submit" class="br-btn-card br-btn-card--danger">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg>
+                                <span>Hapus Aktivitas</span>
+                            </button>
+                        </form>
+                    <?php endif; ?>
+                </div>
             </div>
             <ul class="br-feed" id="feed-list">
                 <?php foreach ($stats['feed'] as $item): ?>

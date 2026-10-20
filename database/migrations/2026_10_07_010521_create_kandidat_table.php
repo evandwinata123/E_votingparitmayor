@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('kandidat', function (Blueprint $table) {
             $table->id();
-            $table->unsignedSmallInteger('no_urut')->unique();
+            $table->unsignedSmallInteger('no_urut');
             $table->string('nama_ketua');
             $table->string('nama_wakil');
             $table->text('visi_misi')->nullable();

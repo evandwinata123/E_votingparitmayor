@@ -94,8 +94,9 @@ class KelolaCalonTest extends TestCase
         ]);
     }
 
-    public function test_admin_cannot_create_kandidat_with_duplicate_no_urut(): void
+    public function test_admin_can_create_kandidat_with_duplicate_no_urut(): void
     {
+        // Aturan terkini: nomor urut paslon BOLEH sama antar pasangan calon.
         $admin = $this->admin();
         Kandidat::factory()->create(['no_urut' => 1]);
 
@@ -105,7 +106,9 @@ class KelolaCalonTest extends TestCase
             'nama_wakil' => 'Wakil Lain',
         ]);
 
-        $response->assertSessionHasErrors(['no_urut']);
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+        $this->assertSame(2, \App\Models\Kandidat::where('no_urut', 1)->count());
     }
 
     public function test_admin_can_update_kandidat(): void

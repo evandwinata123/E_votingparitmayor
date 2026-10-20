@@ -42,21 +42,16 @@ class PemilihanTest extends TestCase
 
     public function test_admin_and_superadmin_can_view_kelola_pemilihan_page(): void
     {
-        Setting::setValue('voting_status', 'dibuka');
-        Setting::setValue('voting_title', 'Pemilihan RT 01 RW 02 Parit Mayor');
-
         $k1 = Kandidat::factory()->create(['no_urut' => 1]);
 
         $response = $this->actingAs($this->admin())->get('/admin/kelola-pemilihan');
         $response->assertOk()
-            ->assertSee('Kelola Pemilihan & Sesi')
-            ->assertSee('Pemilihan RT 01 RW 02 Parit Mayor')
-            ->assertSee('Buka voting sekarang')
-            ->assertSee('Kunci voting darurat')
-            ->assertSee('Perpanjang waktu');
+            ->assertSee('Jadwal Sesi Pemilihan per Wilayah')
+            ->assertSee('Total Sesi Wilayah')
+            ->assertSee('Buat Jadwal Sesi');
 
         $superResponse = $this->actingAs($this->superAdmin())->get('/admin/kelola-pemilihan');
-        $superResponse->assertOk()->assertSee('Kelola Pemilihan & Sesi');
+        $superResponse->assertOk()->assertSee('Jadwal Sesi Pemilihan per Wilayah');
     }
 
     public function test_admin_can_update_election_schedule(): void
@@ -79,6 +74,75 @@ class PemilihanTest extends TestCase
         $response->assertRedirect('/admin/kelola-pemilihan');
         $this->assertEquals('Pemilihan Ketua LPM Kelurahan Parit Mayor', Setting::votingTitle());
         $this->assertEquals('kelurahan', Setting::votingType());
+    }
+
+    public function test_update_jadwal_requires_rt_rw_when_scope_is_rt_rw(): void
+    {
+        $k1 = Kandidat::factory()->create(['no_urut' => 1]);
+
+        $startAt = now()->addHour()->format('Y-m-d H:i');
+        $endAt = now()->addHours(6)->format('Y-m-d H:i');
+
+        // Scope rt_rw tanpa mengisi RT/RW => harus gagal validasi.
+        $response = $this->actingAs($this->admin())->post('/admin/kelola-pemilihan/update-jadwal', [
+            'title' => 'Pemilihan RT/RW Tertentu',
+            'type' => 'rt_rw',
+            'target_scope' => 'rt_rw',
+            'target_rt' => '',
+            'target_rw' => '',
+            'start_at' => $startAt,
+            'end_at' => $endAt,
+            'kandidat_ids' => [$k1->id],
+        ]);
+
+        $response->assertSessionHasErrors(['target_rt', 'target_rw']);
+    }
+
+    public function test_update_jadwal_rt_rw_optional_when_scope_is_semua(): void
+    {
+        $k1 = Kandidat::factory()->create(['no_urut' => 1]);
+
+        $startAt = now()->addHour()->format('Y-m-d H:i');
+        $endAt = now()->addHours(6)->format('Y-m-d H:i');
+
+        // Scope semua tanpa RT/RW => tetap berhasil (tidak wajib).
+        $response = $this->actingAs($this->admin())->post('/admin/kelola-pemilihan/update-jadwal', [
+            'title' => 'Pemilihan Seluruh Kelurahan',
+            'type' => 'kelurahan',
+            'target_scope' => 'semua',
+            'start_at' => $startAt,
+            'end_at' => $endAt,
+            'kandidat_ids' => [$k1->id],
+        ]);
+
+        $response->assertRedirect('/admin/kelola-pemilihan');
+        $response->assertSessionHasNoErrors();
+    }
+
+    public function test_update_jadwal_saves_rt_rw_when_scope_is_rt_rw(): void
+    {
+        $k1 = Kandidat::factory()->create(['no_urut' => 1]);
+
+        $startAt = now()->addHour()->format('Y-m-d H:i');
+        $endAt = now()->addHours(6)->format('Y-m-d H:i');
+
+        // Scope rt_rw dengan RT/RW terisi => berhasil & tersimpan (dengan padding 0).
+        $response = $this->actingAs($this->admin())->post('/admin/kelola-pemilihan/update-jadwal', [
+            'title' => 'Pemilihan RT/RW Tertentu',
+            'type' => 'rt_rw',
+            'target_scope' => 'rt_rw',
+            'target_rt' => '1',
+            'target_rw' => '3',
+            'start_at' => $startAt,
+            'end_at' => $endAt,
+            'kandidat_ids' => [$k1->id],
+        ]);
+
+        $response->assertRedirect('/admin/kelola-pemilihan');
+        $response->assertSessionHasNoErrors();
+        $this->assertEquals('rt_rw', Setting::getValue('voting_target_scope'));
+        $this->assertEquals('01', Setting::getValue('voting_target_rt'));
+        $this->assertEquals('03', Setting::getValue('voting_target_rw'));
     }
 
     public function test_admin_can_trigger_force_actions(): void
@@ -147,5 +211,114 @@ class PemilihanTest extends TestCase
                 'seconds_to_start',
                 'seconds_to_end',
             ]);
+    }
+
+    public function test_admin_can_finish_a_session(): void
+    {
+        $sesi = \App\Models\SesiPemilihan::factory()->create([
+            'nama' => 'Ketua RT 01 / RW 02',
+            'rt' => '01',
+            'rw' => '02',
+            'status' => 'dibuka',
+        ]);
+
+        $response = $this->actingAs($this->admin())
+            ->post("/admin/kelola-pemilihan/sesi/{$sesi->id}/selesai");
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+        $this->assertSame('selesai', $sesi->fresh()->status);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'selesai_sesi',
+        ]);
+    }
+
+    public function test_finishing_already_finished_session_is_idempotent(): void
+    {
+        $sesi = \App\Models\SesiPemilihan::factory()->create([
+            'status' => 'selesai',
+        ]);
+
+        $response = $this->actingAs($this->admin())
+            ->post("/admin/kelola-pemilihan/sesi/{$sesi->id}/selesai");
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+        $this->assertSame('selesai', $sesi->fresh()->status);
+    }
+
+    public function test_warga_cannot_finish_a_session(): void
+    {
+        $sesi = \App\Models\SesiPemilihan::factory()->create([
+            'status' => 'dibuka',
+        ]);
+
+        $response = $this->actingAs($this->warga())
+            ->post("/admin/kelola-pemilihan/sesi/{$sesi->id}/selesai");
+
+        $response->assertRedirect('/warga/dashboard');
+        $this->assertSame('dibuka', $sesi->fresh()->status);
+    }
+
+    public function test_session_control_actions_are_visible_in_recent_logs(): void
+    {
+        $admin = $this->admin();
+        $sesi = \App\Models\SesiPemilihan::factory()->create([
+            'nama' => 'Sesi Uji Coba RT 01',
+            'rt' => '01',
+            'rw' => '02',
+            'status' => 'scheduled',
+            'start_at' => now()->addHour(),
+            'end_at' => now()->addHours(3),
+        ]);
+
+        // 1. Admin buka sesi
+        $this->actingAs($admin)
+            ->postJson("/admin/kelola-pemilihan/sesi/{$sesi->id}/buka")
+            ->assertOk();
+
+        // 2. Admin kunci sesi
+        $this->actingAs($admin)
+            ->postJson("/admin/kelola-pemilihan/sesi/{$sesi->id}/kunci")
+            ->assertOk();
+
+        // 3. Admin selesaikan sesi
+        $this->actingAs($admin)
+            ->postJson("/admin/kelola-pemilihan/sesi/{$sesi->id}/selesai")
+            ->assertOk();
+
+        // Buka halaman kelola-pemilihan: riwayat harus menampilkan log aktivitas sesi
+        $response = $this->actingAs($admin)->get('/admin/kelola-pemilihan');
+
+        $response->assertOk()
+            ->assertSee('Riwayat Kontrol Sesi')
+            ->assertSee('Sesi Dibuka')
+            ->assertSee('Sesi Ditutup Sementara')
+            ->assertSee('Sesi Selesai (Final)')
+            ->assertSee('Membuka sesi pemilihan: Sesi Uji Coba RT 01')
+            ->assertSee('Mengunci sementara sesi pemilihan: Sesi Uji Coba RT 01')
+            ->assertSee('Menyelesaikan sesi pemilihan: Sesi Uji Coba RT 01')
+            ->assertSee($admin->name);
+    }
+
+    public function test_admin_can_clear_session_control_logs(): void
+    {
+        $admin = $this->admin();
+        $sesi = \App\Models\SesiPemilihan::factory()->create([
+            'nama' => 'Sesi Hapus Log',
+            'status' => 'dibuka',
+        ]);
+
+        $this->actingAs($admin)->postJson("/admin/kelola-pemilihan/sesi/{$sesi->id}/kunci")->assertOk();
+
+        $this->assertDatabaseHas('activity_logs', ['action' => 'kunci_sesi']);
+
+        $response = $this->actingAs($admin)->post('/admin/kelola-pemilihan/clear-logs');
+        $response->assertRedirect('/admin/kelola-pemilihan');
+        $response->assertSessionHas('success', 'Riwayat kontrol sesi berhasil dibersihkan.');
+
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'kunci_sesi']);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'clear_logs']);
     }
 }

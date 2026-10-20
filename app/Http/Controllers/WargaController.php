@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Vote;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -14,6 +15,23 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WargaController extends Controller
 {
+    /**
+     * Pastikan target adalah akun warga (DPT), bukan admin/superadmin.
+     * Mencegah IDOR: /admin/kelola-warga/{id} ditebak ke ID milik admin.
+     */
+    private function ensureWarga(User $user): void
+    {
+        if ($user->role !== 'warga') {
+            abort(404);
+        }
+
+        // Lapisan tambahan: akun warga tidak boleh menyentuh endpoint admin,
+        // walau lolos middleware (mis. salah konfigurasi route).
+        if (Auth::check() && Auth::user()->role === 'warga') {
+            abort(403, 'Akun warga tidak diizinkan mengelola data DPT.');
+        }
+    }
+
     /**
      * Display a listing of residents (DPT) with filters and search.
      */
@@ -200,9 +218,7 @@ class WargaController extends Controller
      */
     public function update(Request $request, User $user): RedirectResponse
     {
-        if ($user->role !== 'warga') {
-            abort(404);
-        }
+        $this->ensureWarga($user);
 
         $validated = $request->validate([
             'no_kk' => ['required', 'digits:16', Rule::unique('users', 'no_kk')->ignore($user->id)],
@@ -268,9 +284,7 @@ class WargaController extends Controller
      */
     public function toggleVerifikasi(Request $request, User $user): mixed
     {
-        if ($user->role !== 'warga') {
-            abort(404);
-        }
+        $this->ensureWarga($user);
 
         if ($user->verified_at !== null) {
             $user->verified_at = null;
@@ -307,9 +321,7 @@ class WargaController extends Controller
      */
     public function resetPassword(Request $request, User $user): RedirectResponse
     {
-        if ($user->role !== 'warga') {
-            abort(404);
-        }
+        $this->ensureWarga($user);
 
         $newPassword = $request->input('new_password', 'password');
         if (empty($newPassword) || strlen($newPassword) < 6) {
@@ -333,9 +345,7 @@ class WargaController extends Controller
      */
     public function destroy(Request $request, User $user): RedirectResponse
     {
-        if ($user->role !== 'warga') {
-            abort(404);
-        }
+        $this->ensureWarga($user);
 
         $hasVoted = $user->vote()->exists();
         $force = (bool) $request->input('force', false);
@@ -363,9 +373,7 @@ class WargaController extends Controller
      */
     public function resetVote(Request $request, User $user): RedirectResponse
     {
-        if ($user->role !== 'warga') {
-            abort(404);
-        }
+        $this->ensureWarga($user);
 
         $deletedCount = Vote::query()->where('user_id', $user->id)->delete();
 

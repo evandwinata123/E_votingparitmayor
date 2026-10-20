@@ -19,6 +19,18 @@ $sidebarRoleLabel = $isSuperAdmin ? 'Super Admin' : 'Admin';
 $currentPath = request()->path();
 
 /**
+ * Logo gambar. Letakkan file di: public/images/logo.png
+ * (ganti nama/ekstensi di sini jika berbeda, misalnya logo.svg).
+ * Jika file tidak ditemukan, tampil inisial "EV" sebagai cadangan.
+ */
+$logoPath = 'images/logoparma.png';
+$hasLogo = file_exists(public_path($logoPath));
+
+$sidebarUser = Auth::user();
+$sidebarUserName = $sidebarUser->name ?? $sidebarUser->nama ?? 'Pengguna';
+$sidebarUserInitial = mb_strtoupper(mb_substr($sidebarUserName, 0, 1));
+
+/**
  * Menu entries for each sidebar role.
  *
  * @var array<string, array<int, array{label: string, icon: string, route: string, path: string}>>
@@ -30,6 +42,7 @@ $sidebarMenus = [
         ['label' => 'Kelola Warga', 'icon' => 'users', 'route' => 'admin.kelola-warga', 'path' => 'admin/kelola-warga'],
         ['label' => 'Kelola Calon', 'icon' => 'star', 'route' => 'admin.kelola-calon', 'path' => 'admin/kelola-calon'],
         ['label' => 'Hasil Voting', 'icon' => 'check', 'route' => 'admin.hasil-voting', 'path' => 'admin/hasil-voting'],
+        ['label' => 'Profil Saya', 'icon' => 'user', 'route' => 'admin.profile', 'path' => 'admin/profile'],
     ],
     'superadmin' => [
         ['label' => 'Dashboard', 'icon' => 'grid', 'route' => 'superadmin.dashboard', 'path' => 'superadmin/dashboard'],
@@ -37,6 +50,7 @@ $sidebarMenus = [
         ['label' => 'Kelola Pemilihan', 'icon' => 'clock', 'route' => 'admin.kelola-pemilihan', 'path' => 'admin/kelola-pemilihan'],
         ['label' => 'Hasil Voting', 'icon' => 'check', 'route' => 'admin.hasil-voting', 'path' => 'admin/hasil-voting'],
         ['label' => 'Verifikasi', 'icon' => 'verify', 'route' => 'superadmin.verifikasi', 'path' => 'superadmin/verifikasi'],
+        ['label' => 'Profil Saya', 'icon' => 'user', 'route' => 'superadmin.profile', 'path' => 'superadmin/profile'],
     ],
 ];
 
@@ -59,6 +73,8 @@ $sidebarIcons = [
     'shield' => '<path d="M12 3.6l7 2.7v5.1c0 4.2-2.8 7.8-7 9-4.2-1.2-7-4.8-7-9V6.3z"/>'
         .'<path d="M9.2 11.9l2 2 3.6-3.8"/>',
     'verify' => '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/>',
+    'user' => '<circle cx="12" cy="8" r="3.6"/><path d="M5 19.5v-1a6.5 6.5 0 0 1 13 0v1"/>',
+    'logout' => '<path d="M9 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3"/><path d="M16 16l4-4-4-4"/><path d="M20 12H9"/>',
 ];
 ?>
 <script>
@@ -71,10 +87,16 @@ $sidebarIcons = [
         } catch (error) {}
     })();
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
     :root {
-        --sb-width: 250px;
-        --sb-width-collapsed: 74px;
+        --sb-width: 264px;
+        --sb-width-collapsed: 78px;
+        --sb-gold: #e0a93f;
+        --sb-gold-soft: rgba(224, 169, 63, 0.2);
+        --sb-text: rgba(255, 255, 255, 0.78);
     }
 
     .sb-sidebar {
@@ -87,71 +109,100 @@ $sidebarIcons = [
         flex-direction: column;
         width: var(--sb-width);
         overflow: visible;
-        background: #1a5c3a;
         color: #fff;
-        font-family: "Segoe UI", system-ui, sans-serif;
-        box-shadow: 3px 0 14px rgba(15, 40, 30, 0.16);
+        font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+        background:
+            radial-gradient(120% 60% at 0% 0%, rgba(224, 169, 63, 0.14), transparent 55%),
+            linear-gradient(180deg, #1b6b44 0%, #14513a 55%, #0f3d2b 100%);
+        box-shadow: 4px 0 24px rgba(10, 35, 24, 0.22);
         transform: translateX(-100%);
         transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
+    /* Pola garis halus di dasar sidebar */
+    .sb-sidebar::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 14px);
+        mask-image: linear-gradient(180deg, transparent 0%, #000 60%);
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 60%);
+    }
+
     .sb-sidebar.sb--superadmin {
-        background: #12432b;
+        background:
+            radial-gradient(120% 60% at 0% 0%, rgba(224, 169, 63, 0.16), transparent 55%),
+            linear-gradient(180deg, #145236 0%, #0f3f2b 55%, #0a2c1e 100%);
+    }
+
+    .sb-sidebar > * {
+        position: relative;
     }
 
     html.sb-open .sb-sidebar {
         transform: translateX(0);
     }
 
+    /* ---------- Brand ---------- */
     .sb-brand {
-        position: relative;
         display: flex;
         align-items: center;
         gap: 12px;
-        height: 72px;
+        height: 84px;
         padding: 0 18px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         overflow: hidden;
         flex-shrink: 0;
     }
 
     .sb-logo {
         display: flex;
-        flex: 0 0 38px;
+        flex: 0 0 46px;
         align-items: center;
         justify-content: center;
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background: #c8862d;
-        color: #fff;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        
+        color: #14513a;
         font-size: 15px;
         font-weight: 700;
-        letter-spacing: 0.5px;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        overflow: hidden;
+        box-shadow: 0 0 0 2px var(--sb-gold), 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .sb-logo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        
+        object-fit: contain;
     }
 
     .sb-brand-text {
         display: flex;
         flex-direction: column;
         min-width: 0;
-        line-height: 1.25;
+        line-height: 1.3;
         white-space: nowrap;
     }
 
     .sb-brand-text strong {
-        font-size: 15px;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
     }
 
     .sb-brand-text span {
         font-size: 11.5px;
-        color: rgba(255, 255, 255, 0.7);
+        color: rgba(255, 255, 255, 0.68);
     }
 
-    /* Tombol Toggle Samping (Hanya Desktop) */
+    /* ---------- Toggle (desktop) ---------- */
     .sb-toggle {
         position: absolute;
-        top: 23px;
+        top: 29px;
         right: -13px;
         z-index: 100;
         display: flex;
@@ -160,19 +211,18 @@ $sidebarIcons = [
         width: 26px;
         height: 26px;
         padding: 0;
-        border: 1.5px solid #d0d5dd;
+        border: 2px solid var(--sb-gold);
         border-radius: 50%;
-        background: #ffffff;
-        color: #1a5c3a;
+        background: #fff;
+        color: #14513a;
         cursor: pointer;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-        transition: background 0.15s ease, transform 0.2s ease, border-color 0.15s ease;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+        transition: background 0.15s ease, transform 0.2s ease;
     }
 
     .sb-toggle:hover {
-        background: #f4f7f3;
-        border-color: #1a5c3a;
-        transform: scale(1.08);
+        background: #fff7e6;
+        transform: scale(1.1);
     }
 
     .sb-toggle svg {
@@ -186,27 +236,29 @@ $sidebarIcons = [
         transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
+    /* ---------- Menu ---------- */
     .sb-menu {
         flex: 1;
-        padding: 16px 12px;
+        padding: 20px 12px;
         overflow-y: auto;
         overflow-x: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
     }
 
     .sb-section {
-        margin: 4px 10px 10px;
-        font-size: 10.5px;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.55);
+        margin: 0 12px 12px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: rgba(255, 255, 255, 0.5);
         white-space: nowrap;
     }
 
     .sb-nav {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
         margin: 0;
         padding: 0;
         list-style: none;
@@ -216,40 +268,76 @@ $sidebarIcons = [
         position: relative;
         display: flex;
         align-items: center;
-        gap: 12px;
-        height: 42px;
-        padding: 0 12px;
-        border-left: 3px solid transparent;
-        border-radius: 10px;
-        color: rgba(255, 255, 255, 0.82);
+        gap: 13px;
+        height: 46px;
+        padding: 0 14px;
+        border-radius: 12px;
+        color: var(--sb-text);
         font-size: 14px;
         font-weight: 500;
         text-decoration: none;
         white-space: nowrap;
-        transition: background 0.15s ease, color 0.15s ease;
+        transition: background 0.18s ease, color 0.18s ease, padding-left 0.18s ease;
     }
 
     .sb-link:hover {
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.09);
         color: #fff;
+        padding-left: 17px;
+    }
+
+    .sb-link:focus-visible,
+    .sb-toggle:focus-visible,
+    .sb-hamburger:focus-visible,
+    .sb-logout:focus-visible {
+        outline: 2px solid var(--sb-gold);
+        outline-offset: 2px;
     }
 
     .sb-link.is-active {
-        background: rgba(255, 255, 255, 0.16);
-        border-left-color: #c8862d;
+        background: linear-gradient(90deg, var(--sb-gold-soft), rgba(255, 255, 255, 0.05));
         color: #fff;
+        font-weight: 600;
+        padding-left: 14px;
+    }
+
+    /* Penanda aktif di tepi kiri sidebar */
+    .sb-link.is-active::before {
+        content: "";
+        position: absolute;
+        left: -12px;
+        top: 9px;
+        bottom: 9px;
+        width: 4px;
+        border-radius: 0 4px 4px 0;
+        background: var(--sb-gold);
+    }
+
+    .sb-link.is-active .sb-icon {
+        color: var(--sb-gold);
+    }
+
+    .sb-link.is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .sb-link.is-disabled:hover {
+        background: transparent;
+        padding-left: 14px;
     }
 
     .sb-icon {
         display: flex;
-        flex: 0 0 20px;
+        flex: 0 0 22px;
         align-items: center;
         justify-content: center;
+        transition: color 0.18s ease;
     }
 
     .sb-icon svg {
-        width: 20px;
-        height: 20px;
+        width: 21px;
+        height: 21px;
         fill: none;
         stroke: currentColor;
         stroke-width: 1.8;
@@ -263,6 +351,89 @@ $sidebarIcons = [
         white-space: nowrap;
     }
 
+    /* ---------- Footer (profil pengguna) ---------- */
+    .sb-footer {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin: 0 12px 14px;
+        padding: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.16);
+        flex-shrink: 0;
+    }
+
+    .sb-avatar {
+        display: flex;
+        flex: 0 0 38px;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: var(--sb-gold);
+        color: #14301f;
+        font-size: 15px;
+        font-weight: 700;
+    }
+
+    .sb-user {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        line-height: 1.3;
+    }
+
+    .sb-user strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .sb-user span {
+        font-size: 11.5px;
+        color: var(--sb-gold);
+    }
+
+    .sb-logout-form {
+        margin: 0;
+    }
+
+    .sb-logout {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.7);
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .sb-logout:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+    }
+
+    .sb-logout svg {
+        width: 19px;
+        height: 19px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    /* ---------- Shell & backdrop ---------- */
     .sb-shell {
         min-height: 100vh;
         transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -272,7 +443,8 @@ $sidebarIcons = [
         position: fixed;
         inset: 0;
         z-index: 45;
-        background: rgba(15, 32, 24, 0.5);
+        background: rgba(10, 28, 20, 0.55);
+        backdrop-filter: blur(2px);
         opacity: 0;
         visibility: hidden;
         transition: opacity 0.2s ease, visibility 0.2s ease;
@@ -283,28 +455,25 @@ $sidebarIcons = [
         visibility: visible;
     }
 
-    /* Tombol Hamburger Untuk HP */
+    /* Tombol hamburger untuk HP.
+       z-index di atas topbar halaman (40) dan backdrop (45), di bawah sidebar (50). */
     .sb-hamburger {
         position: fixed;
         top: 14px;
         left: 12px;
-        /*
-         * Harus di atas topbar halaman (sticky, z-index: 40) dan backdrop (45),
-         * tetapi tetap di bawah sidebar (50) agar tidak menimpa logo saat terbuka.
-         */
         z-index: 48;
         display: none;
         align-items: center;
         justify-content: center;
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
         padding: 0;
         border: 1px solid #d0d5dd;
-        border-radius: 10px;
+        border-radius: 12px;
         background: #fff;
-        color: #1a5c3a;
+        color: #14513a;
         cursor: pointer;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
         transition: transform 0.2s ease, opacity 0.2s ease;
     }
 
@@ -318,18 +487,16 @@ $sidebarIcons = [
         stroke-linejoin: round;
     }
 
-    /* KHUSUS PERANGKAT HP / SELULER (<= 768px) */
+    /* ---------- HP (<= 768px) ---------- */
     @media (max-width: 768px) {
         .sb-hamburger {
             display: flex;
         }
 
-        /* Sembunyikan tombol toggle bulat panah di HP agar tidak mengganggu */
         .sb-toggle {
             display: none !important;
         }
 
-        /* Saat sidebar terbuka di HP, beri sedikit efek fade out tombol hamburger jika diperlukan */
         html.sb-open .sb-hamburger {
             opacity: 0;
             pointer-events: none;
@@ -340,7 +507,7 @@ $sidebarIcons = [
         }
     }
 
-    /* KHUSUS DESKTOP (>= 769px) */
+    /* ---------- Desktop (>= 769px) ---------- */
     @media (min-width: 769px) {
         html.sb-collapsed {
             --sb-width: var(--sb-width-collapsed);
@@ -367,12 +534,16 @@ $sidebarIcons = [
 
         html.sb-collapsed .sb-brand-text,
         html.sb-collapsed .sb-section,
-        html.sb-collapsed .sb-label {
+        html.sb-collapsed .sb-label,
+        html.sb-collapsed .sb-user,
+        html.sb-collapsed .sb-logout-form {
             display: none;
         }
 
+        /* overflow dibuka agar tooltip tidak terpotong */
         html.sb-collapsed .sb-menu {
-            padding: 16px 8px;
+            padding: 20px 10px;
+            overflow: visible;
         }
 
         html.sb-collapsed .sb-link {
@@ -381,8 +552,58 @@ $sidebarIcons = [
             gap: 0;
         }
 
+        html.sb-collapsed .sb-link:hover {
+            padding-left: 0;
+        }
+
+        html.sb-collapsed .sb-link.is-active::before {
+            left: -10px;
+        }
+
+        html.sb-collapsed .sb-footer {
+            justify-content: center;
+            margin: 0 10px 14px;
+            padding: 8px 0;
+        }
+
         html.sb-collapsed .sb-toggle svg {
             transform: rotate(180deg);
+        }
+
+        /* Tooltip nama menu saat sidebar diperkecil */
+        html.sb-collapsed .sb-link::after {
+            content: attr(data-label);
+            position: absolute;
+            left: calc(100% + 16px);
+            top: 50%;
+            padding: 6px 11px;
+            border-radius: 8px;
+            background: #0c2a1c;
+            color: #fff;
+            font-size: 12.5px;
+            font-weight: 500;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-6px, -50%);
+            transition: opacity 0.15s ease, transform 0.15s ease;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+
+        html.sb-collapsed .sb-link:hover::after,
+        html.sb-collapsed .sb-link:focus-visible::after {
+            opacity: 1;
+            transform: translate(0, -50%);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .sb-sidebar,
+        .sb-shell,
+        .sb-link,
+        .sb-toggle,
+        .sb-toggle svg,
+        .sb-backdrop {
+            transition: none;
         }
     }
 </style>
@@ -402,14 +623,19 @@ $sidebarIcons = [
 
 <aside class="sb-sidebar<?php echo $isSuperAdmin ? ' sb--superadmin' : ''; ?>" id="sb-sidebar">
     <div class="sb-brand">
-        <span class="sb-logo" aria-hidden="true">EV</span>
+        <span class="sb-logo" aria-hidden="true">
+    <?php if ($hasLogo) { ?>
+        <img src="<?php echo asset($logoPath); ?>" alt="Logo E-Voting">
+    <?php } else { ?>
+        EV
+    <?php } ?>
+</span>
         <span class="sb-brand-text">
             <strong>E-Voting</strong>
             <span>Kelurahan Parit Mayor</span>
         </span>
     </div>
 
-    <!-- Tombol Side Toggle ditempatkan tepat di tepi sidebar -->
     <button
         type="button"
         class="sb-toggle"
@@ -435,14 +661,15 @@ $sidebarIcons = [
                             <a
                                 class="sb-link<?php echo $isActiveItem ? ' is-active' : ''; ?>"
                                 href="<?php echo $itemHref; ?>"
-                                title="<?php echo $itemLabel; ?>"
+                                data-label="<?php echo $itemLabel; ?>"
+                                aria-label="<?php echo $itemLabel; ?>"
                                 <?php echo $isActiveItem ? 'aria-current="page"' : ''; ?>
                             >
                                 <span class="sb-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $sidebarIcons[$sidebarItem['icon']]; ?></svg></span>
                                 <span class="sb-label"><?php echo $itemLabel; ?></span>
                             </a>
                         <?php } else { ?>
-                            <span class="sb-link is-disabled" title="Halaman belum tersedia" aria-disabled="true">
+                            <span class="sb-link is-disabled" data-label="<?php echo $itemLabel; ?>" title="Halaman belum tersedia" aria-disabled="true">
                                 <span class="sb-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $sidebarIcons[$sidebarItem['icon']]; ?></svg></span>
                                 <span class="sb-label"><?php echo $itemLabel; ?></span>
                             </span>
@@ -452,6 +679,24 @@ $sidebarIcons = [
             </ul>
         </nav>
     </div>
+
+    <?php if ($sidebarUser) { ?>
+        <div class="sb-footer">
+            <span class="sb-avatar" aria-hidden="true"><?php echo htmlspecialchars($sidebarUserInitial); ?></span>
+            <span class="sb-user">
+                <strong><?php echo htmlspecialchars($sidebarUserName); ?></strong>
+                <span><?php echo htmlspecialchars($sidebarRoleLabel); ?></span>
+            </span>
+            <?php if (Route::has('logout')) { ?>
+                <form class="sb-logout-form" method="POST" action="<?php echo route('logout'); ?>">
+                    <?php echo csrf_field(); ?>
+                    <button type="submit" class="sb-logout" aria-label="Keluar" title="Keluar">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $sidebarIcons['logout']; ?></svg>
+                    </button>
+                </form>
+            <?php } ?>
+        </div>
+    <?php } ?>
 </aside>
 
 <script>

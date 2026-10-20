@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'kandidat_id', 'ip_address'])]
+#[Fillable(['user_id', 'kandidat_id', 'sesi_pemilihan_id', 'ip_address'])]
 class Vote extends Model
 {
     /** @use HasFactory<VoteFactory> */
@@ -32,6 +32,46 @@ class Vote extends Model
     public function kandidat(): BelongsTo
     {
         return $this->belongsTo(Kandidat::class);
+    }
+
+    /**
+     * Get the voting session this vote belongs to.
+     *
+     * @return BelongsTo<SesiPemilihan, $this>
+     */
+    public function sesiPemilihan(): BelongsTo
+    {
+        return $this->belongsTo(SesiPemilihan::class);
+    }
+
+    /**
+     * Scope: suara SAH untuk rekapitulasi.
+     *
+     * Sumber tunggal kebenaran "total suara" agar Beranda, Hasil Voting, dan
+     * Kelola Calon menampilkan angka yang sama. Aturan:
+     *  - Bila sudah ada sesi pemilihan (mode multi-sesi): hanya hitung suara
+     *    yang terikat sesi (sesi_pemilihan_id terisi), sehingga tidak mencampur
+     *    suara lintas RT/RW maupun suara warisan tanpa sesi.
+     *  - Bila belum ada sesi sama sekali (mode warisan): hitung semua suara.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<static>
+     */
+    public function scopeSah($query)
+    {
+        if (SesiPemilihan::query()->exists()) {
+            $query->whereNotNull('sesi_pemilihan_id');
+        }
+
+        return $query;
+    }
+
+    /**
+     * Apakah sistem berjalan dalam mode multi-sesi (sudah ada jadwal sesi).
+     */
+    public static function isMultiSession(): bool
+    {
+        return SesiPemilihan::query()->exists();
     }
 
     /**
@@ -63,6 +103,7 @@ class Vote extends Model
         $day = static::votingDay();
 
         static::query()
+            ->sah()
             ->whereBetween('created_at', [
                 $day->format('Y-m-d').' 00:00:00',
                 $day->format('Y-m-d').' 23:59:59',

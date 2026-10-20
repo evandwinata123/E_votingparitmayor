@@ -24,6 +24,20 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         cekNik: '<?= route('admin.dashboard.cek-nik') ?>',
         sesi: '<?= route('admin.dashboard.sesi') ?>'
     };
+    // Token CSRF & dasbor URL aksi per-sesi (buka/kunci/perpanjang/selesai).
+    const CSRF_TOKEN = '<?= csrf_token() ?>';
+    const SESI_URL_BASE = '<?= route('admin.kelola-pemilihan') ?>';
+    const SESI_ACT_URLS = {
+        open:   (id) => '<?= str_replace('{sesi}', '__ID__', route('admin.kelola-pemilihan.sesi.open', ['sesi' => '__ID__'])) ?>'.replace('__ID__', id),
+        lock:   (id) => '<?= str_replace('{sesi}', '__ID__', route('admin.kelola-pemilihan.sesi.lock', ['sesi' => '__ID__'])) ?>'.replace('__ID__', id),
+        finish: (id) => '<?= str_replace('{sesi}', '__ID__', route('admin.kelola-pemilihan.sesi.finish', ['sesi' => '__ID__'])) ?>'.replace('__ID__', id)
+    };
+    const SESI_LABELS = { scheduled: 'Terjadwal', dibuka: 'Dibuka', ditutup: 'Ditutup Sementara', selesai: 'Selesai' };
+    const SESI_CONFIRM = {
+        open:   (n) => `Buka sesi "${n}" sekarang? Warga tercakup dapat langsung mencoblos.`,
+        lock:   (n) => `Tutup sementara sesi "${n}"? Warga tidak dapat mencoblos sampai dibuka lagi.`,
+        finish: (n) => `Tutup (selesaikan) sesi "${n}"? Hasil suara di sesi ini akan dihitung FINAL.`
+    };
 
     const POLL_INTERVAL = 10000;   // ambil data terbaru
     const TIME_INTERVAL = 5000;    // segarkan "x menit lalu"
@@ -125,6 +139,17 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const sesi = stats.sesi;
 
         if (sesi.status !== 'dibuka') {
+            if (sesi.status === 'scheduled' && sesi.ends_at) {
+                const serverNow = Date.now() + clockOffset;
+                const remaining = Math.floor((new Date(sesi.ends_at).getTime() - serverNow) / 1000);
+                if (remaining > 0) {
+                    const hours = Math.floor(remaining / 3600);
+                    const minutes = Math.floor((remaining % 3600) / 60);
+                    const seconds = remaining % 60;
+                    setText('br-countdown', 'Dimulai dalam ' + hours + ' jam ' + pad2(minutes) + ' menit ' + pad2(seconds) + ' detik');
+                    return;
+                }
+            }
             setText('br-countdown', SESI_MESSAGES[sesi.status] || 'Sesi tidak aktif');
             return;
         }
@@ -186,8 +211,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: true,
-                aspectRatio: 1.7,
+                maintainAspectRatio: false,
+                animation: false,
                 cutout: '66%',
                 plugins: {
                     legend: { display: false },
@@ -219,8 +244,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             options: {
                 indexAxis: 'y',
                 responsive: true,
-                maintainAspectRatio: true,
-                aspectRatio: 1.05,
+                maintainAspectRatio: false,
+                animation: false,
                 scales: {
                     x: {
                         beginAtZero: true,
@@ -262,8 +287,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: true,
-                aspectRatio: 2.3,
+                maintainAspectRatio: false,
+                animation: false,
                 scales: {
                     y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: COLORS.grid } },
                     x: { grid: { display: false } }
@@ -309,12 +334,40 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     function renderBanner(s) {
         const banner = byId('br-banner');
-        if (banner) { banner.className = 'br-banner is-' + s.sesi.status; }
-        setText('br-banner-status', 'Sesi Pemilihan ' + s.sesi.label);
+        const ringkasan = s.sesi_ringkasan || null;
+        const adaSesi = ringkasan && (ringkasan.total || 0) > 0;
+        const adaAktif = ringkasan && (ringkasan.aktif || 0) > 0;
 
-        document.querySelectorAll('#br-sesi-form button[name="status"]').forEach((button) => {
-            button.classList.toggle('is-active', button.value === s.sesi.status);
-        });
+        // Class banner: bila ada sesi aktif (multi-sesi) → tampil "dibuka".
+        const bannerClass = adaAktif ? 'is-dibuka' : ('is-' + s.sesi.status);
+        if (banner) { banner.className = 'br-banner ' + bannerClass; }
+
+        // Perbarui angka badge ringkasan bila elemennya ada.
+        if (ringkasan) {
+            setText('br-sesi-aktif', String(ringkasan.aktif || 0));
+            setText('br-sesi-terjadwal', String(ringkasan.terjadwal || 0));
+            setText('br-sesi-selesai', String(ringkasan.selesai || 0));
+        }
+
+        // Judul banner menyesuaikan bila multi-sesi aktif.
+        if (adaSesi) {
+            const aktifList = ringkasan.sesi_aktif || [];
+            const judul = aktifList.length > 0
+                ? aktifList.length + ' sesi sedang berlangsung'
+                : 'Multi-Sesi Pemilihan per Wilayah (RT/RW)';
+            const titleEl = document.querySelector('.br-banner-title');
+            if (titleEl) { titleEl.textContent = judul; }
+
+            const noteEl = byId('br-sesi-aktif-note');
+            if (noteEl) {
+                if (aktifList.length > 0) {
+                    noteEl.textContent = 'Berlangsung: ' + aktifList.map((x) => x.wilayah).join(', ');
+                    noteEl.style.display = '';
+                } else {
+                    noteEl.style.display = 'none';
+                }
+            }
+        }
 
         tickCountdown();
     }
@@ -387,9 +440,126 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         setText('jam-hint', peak && peak.suara > 0 ? 'Puncak aktivitas ' + peak.jam : 'Belum ada suara masuk');
     }
 
+    function renderSesiKendali(s) {
+        const wrap = byId('br-quick-sesi');
+        if (!wrap) { return; }
+        const daftar = s.sesi_kendali || [];
+
+        if (!daftar.length) {
+            wrap.innerHTML = '<div class="br-kendali-empty">Belum ada sesi pemilihan. '
+                + '<a href="' + SESI_URL_BASE + '">Buat jadwal sesi</a> terlebih dahulu.</div>';
+            return;
+        }
+
+        wrap.innerHTML = daftar.map((row) => {
+            const status = row.status || 'scheduled';
+            let acts = '';
+            if (status !== 'dibuka' && status !== 'selesai') {
+                acts += '<button type="button" class="br-sesi-btn br-sesi-btn--open" data-sesi-act="open" data-sesi-id="' + row.id + '" data-sesi-nama="' + esc(row.nama) + '">▶ Buka</button>';
+            }
+            if (status === 'dibuka') {
+                acts += '<button type="button" class="br-sesi-btn br-sesi-btn--lock" data-sesi-act="lock" data-sesi-id="' + row.id + '" data-sesi-nama="' + esc(row.nama) + '">⏸ Tutup Sementara</button>';
+            }
+            if (status !== 'selesai') {
+                acts += '<button type="button" class="br-sesi-btn br-sesi-btn--finish" data-sesi-act="finish" data-sesi-id="' + row.id + '" data-sesi-nama="' + esc(row.nama) + '">🏁 Tutup</button>';
+            }
+            if (status === 'selesai') {
+                acts = '<span style="font-size:12.5px;color:var(--br-muted);">Sesi sudah selesai — hasil final di Halaman Hasil.</span>';
+            }
+
+            const timerLabel = status === 'scheduled' ? 'Mulai dalam' : (status === 'dibuka' ? 'Sisa waktu' : 'Status');
+
+            const voterStats = (row.dpt_count !== undefined && row.dpt_count > 0)
+                ? '<div class="br-sesi-votes-badge" title="Partisipasi warga tercakup pada sesi ini">🗳️ <strong>' + fmtInt(row.suara_count) + '</strong>/' + fmtInt(row.dpt_count) + ' pemilih (' + fmtPct(row.turnout_pct) + '%)</div>'
+                : (row.suara_count !== undefined ? '<div class="br-sesi-votes-badge">🗳️ <strong>' + fmtInt(row.suara_count) + '</strong> suara</div>' : '');
+
+            return '<div class="br-sesi-item is-' + status + '" data-sesi-row="' + row.id + '">'
+                + '<div class="br-sesi-item-main">'
+                + '<strong>' + esc(row.nama) + '</strong>'
+                + '<span>📍 ' + esc(row.wilayah) + '</span>'
+                + '</div>'
+                + voterStats
+                + '<span class="br-sesi-pill ' + status + '">' + esc(SESI_LABELS[status] || status) + '</span>'
+                + '<div class="br-sesi-timer" data-sesi-timer data-start="' + esc(row.start_at_iso || '') + '" data-end="' + esc(row.end_at_iso || '') + '" data-status="' + status + '">'
+                + '<span data-timer-value>--:--</span><small>' + timerLabel + '</small>'
+                + '</div>'
+                + '<div class="br-sesi-acts">' + acts + '</div>'
+                + '</div>';
+        }).join('');
+
+        tickSesiTimers();
+    }
+
+    // Hitung mundur realtime untuk tiap baris sesi di panel kendali.
+    function tickSesiTimers() {
+        const serverNow = Date.now() + clockOffset;
+        document.querySelectorAll('[data-sesi-timer]').forEach((node) => {
+            const status = node.getAttribute('data-status');
+            const value = node.querySelector('[data-timer-value]');
+            if (!value) { return; }
+
+            if (status === 'selesai') { value.textContent = 'Selesai'; return; }
+            if (status === 'ditutup') { value.textContent = 'Ditutup'; return; }
+
+            const targetIso = status === 'scheduled' ? node.getAttribute('data-start') : node.getAttribute('data-end');
+            const remain = Math.floor((new Date(targetIso).getTime() - serverNow) / 1000);
+
+            if (!targetIso || remain <= 0) {
+                value.textContent = status === 'scheduled' ? 'Mulai' : 'Habis';
+                return;
+            }
+            const h = Math.floor(remain / 3600), m = Math.floor((remain % 3600) / 60), sec = remain % 60;
+            value.textContent = pad2(h) + ':' + pad2(m) + ':' + pad2(sec);
+        });
+    }
+
+    // Aksi cepat per sesi via AJAX (tanpa reload).
+    async function kirimSesiAct(act, id, nama) {
+        const fn = SESI_ACT_URLS[act];
+        if (!fn) { return; }
+        if (SESI_CONFIRM[act] && !window.confirm(SESI_CONFIRM[act](nama))) { return; }
+
+        const btns = document.querySelectorAll('[data-sesi-act][data-sesi-id="' + id + '"]');
+        btns.forEach((b) => { b.disabled = true; });
+
+        try {
+            const resp = await fetch(fn(id), {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': CSRF_TOKEN
+                }
+            });
+            const data = await resp.json().catch(() => ({}));
+
+            if (!resp.ok || data.success === false) {
+                showToast(data.message || 'Gagal memperbarui sesi.');
+                return;
+            }
+            showToast(data.message || 'Status sesi diperbarui.');
+            await pollStats(); // segarkan angka & panel agar status tersinkron
+        } catch (e) {
+            showToast('Gagal menghubungi server. Periksa koneksi.');
+        } finally {
+            btns.forEach((b) => { b.disabled = false; });
+        }
+    }
+
+    function initSesiKendali() {
+        const wrap = byId('br-quick-sesi');
+        if (!wrap) { return; }
+        wrap.addEventListener('click', (event) => {
+            const btn = event.target.closest('[data-sesi-act]');
+            if (!btn) { return; }
+            kirimSesiAct(btn.getAttribute('data-sesi-act'), btn.getAttribute('data-sesi-id'), btn.getAttribute('data-sesi-nama') || '');
+        });
+    }
+
     function renderAll(s) {
         renderCards(s);
         renderBanner(s);
+        renderSesiKendali(s);
         renderLegend(s);
         renderFeed(s);
         renderTable(s);
@@ -479,51 +649,16 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     }
 
     /* ================================================================ */
-    /* Ganti status sesi (tanpa reload)                                  */
+    /* Status sesi kini dikelola per-wilayah di halaman Kelola Pemilihan */
     /* ================================================================ */
-    const SESI_CONFIRM = {
-        ditutup: 'Tutup sementara pemungutan suara? Warga tidak akan bisa mencoblos sampai dibuka kembali.',
-        selesai: 'Tandai pemilihan SELESAI? Warga tidak akan bisa mencoblos lagi.'
-    };
-
+    // Kontrol status (buka/kunci/perpanjang/selesai) tidak lagi ada di banner
+    // beranda agar tidak membingungkan: banner hanya menampilkan RINGKASAN
+    // multi-sesi (Aktif/Terjadwal/Selesai) + tautan ke halaman kelola sesi.
+    // Endpoint admin.dashboard.sesi tetap tersedia untuk kompatibilitas, tetapi
+    // tidak dipicu lagi dari beranda.
     function initSesiSwitch() {
-        const form = byId('br-sesi-form');
-        if (!form) { return; }
-
-        form.addEventListener('submit', async (event) => {
-            event.preventDefault();
-
-            const submitter = event.submitter;
-            const status = submitter ? submitter.value : '';
-            if (!status || status === stats.sesi.status) { return; }
-            if (SESI_CONFIRM[status] && !window.confirm(SESI_CONFIRM[status])) { return; }
-
-            const buttons = form.querySelectorAll('button');
-            buttons.forEach((button) => { button.disabled = true; });
-
-            try {
-                const formData = new FormData(form);
-                formData.set('status', status);
-
-                const response = await fetch(URLS.sesi, { method: 'POST', body: formData, headers: JSON_HEADERS });
-
-                if (!response.ok) {
-                    showToast('Gagal mengubah status sesi.');
-                    return;
-                }
-
-                const data = await response.json();
-                stats.sesi.status = data.status;
-                stats.sesi.label = data.label;
-                renderBanner(stats);
-                showToast('Status sesi pemilihan diubah menjadi "' + data.label + '".');
-                pollStats();
-            } catch (error) {
-                showToast('Gagal mengubah status sesi. Periksa koneksi.');
-            } finally {
-                buttons.forEach((button) => { button.disabled = false; });
-            }
-        });
+        // No-op: tidak ada form switch di banner beranda lagi.
+        return;
     }
 
     /* ================================================================ */
@@ -611,6 +746,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     initProfileMenu();
     initNikSearch();
     initSesiSwitch();
+    initSesiKendali();
     initReportActions();
     initCharts();
 
@@ -620,6 +756,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     setInterval(pollStats, POLL_INTERVAL);
     setInterval(refreshRelativeTimes, TIME_INTERVAL);
     setInterval(tickCountdown, 1000);
+    setInterval(tickSesiTimers, 1000);
 
     // Segarkan segera saat tab kembali aktif.
     document.addEventListener('visibilitychange', () => {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Kandidat;
 use App\Models\Setting;
+use App\Models\SesiPemilihan;
 use App\Models\User;
 use App\Models\Vote;
 use Illuminate\Http\JsonResponse;
@@ -119,33 +120,66 @@ class HasilVotingController extends Controller
      */
     private function compileVotingResults(): array
     {
-        $statusKey = Setting::votingStatus();
-        $statusLabel = Setting::votingStatusLabel();
-        $statusClasses = [
-            'dibuka' => 'status-live',
-            'ditutup' => 'status-closed',
-            'selesai' => 'status-finished',
-        ];
+        // Mode multi-sesi: sumber tunggal kebenaran suara sah ada di Vote::sah()
+        // (hanya suara terikat sesi bila ada sesi; semua suara pada mode warisan).
+        $hasSesi = Vote::isMultiSession();
+
+        // Status header: pada mode multi-sesi, ringkas status tiap wilayah
+        // (Aktif/Terjadwal/Selesai) daripada satu status global yang menyesatkan.
+        // Pada mode warisan, pertahankan status global lama.
+        if ($hasSesi) {
+            $sesiSemua = SesiPemilihan::query()->orderBy('start_at')->get();
+            $aktifCount = $sesiSemua->filter(fn (SesiPemilihan $s): bool => $s->computed_status === 'dibuka')->count();
+            $terjadwalCount = $sesiSemua->filter(fn (SesiPemilihan $s): bool => $s->computed_status === 'scheduled')->count();
+            $selesaiCount = $sesiSemua->filter(fn (SesiPemilihan $s): bool => $s->computed_status === 'selesai')->count();
+
+            $statusKey = $aktifCount > 0 ? 'dibuka' : ($terjadwalCount > 0 ? 'scheduled' : 'selesai');
+            $statusLabel = $aktifCount > 0
+                ? $aktifCount.' sesi sedang berlangsung'
+                : ($terjadwalCount > 0 ? $terjadwalCount.' sesi terjadwal' : 'Semua sesi telah selesai');
+            $statusClasses = [
+                'dibuka' => 'status-live',
+                'scheduled' => 'status-scheduled',
+                'selesai' => 'status-finished',
+            ];
+            $sesiRingkasan = [
+                'total' => $sesiSemua->count(),
+                'aktif' => $aktifCount,
+                'terjadwal' => $terjadwalCount,
+                'selesai' => $selesaiCount,
+            ];
+        } else {
+            $statusKey = Setting::votingStatus();
+            $statusLabel = Setting::votingStatusLabel();
+            $statusClasses = [
+                'dibuka' => 'status-live',
+                'ditutup' => 'status-closed',
+                'selesai' => 'status-finished',
+            ];
+            $sesiRingkasan = null;
+        }
 
         // 1. Total DPT & Suara
         $totalDpt = User::query()->where('role', 'warga')->count();
-        $totalSuaraMasuk = Vote::query()->count();
+        $totalSuaraMasuk = Vote::query()->sah()->count();
         $totalBelumMemilih = max($totalDpt - $totalSuaraMasuk, 0);
         $turnoutPercentage = $totalDpt > 0 ? round(($totalSuaraMasuk / $totalDpt) * 100, 1) : 0.0;
 
         // 2. Data Pasangan Calon & Perolehan Suara
         $kandidatModels = Kandidat::query()
-            ->withCount('votes')
+            ->withCount(['votes' => fn ($q) => $q->sah()])
             ->orderBy('no_urut')
             ->get();
 
         $maxVotes = $kandidatModels->max('votes_count') ?? 0;
         $totalKandidatVotes = $kandidatModels->sum('votes_count');
 
-        $kandidats = $kandidatModels->map(function (Kandidat $k) use ($totalSuaraMasuk, $maxVotes): array {
+        $kandidats = $kandidatModels->map(function (Kandidat $k) use ($totalSuaraMasuk, $maxVotes, $hasSesi): array {
             $votes = (int) $k->votes_count;
             $pct = $totalSuaraMasuk > 0 ? round(($votes / $totalSuaraMasuk) * 100, 1) : 0.0;
-            $isWinner = ($maxVotes > 0 && $votes === $maxVotes);
+            // Pemenang global hanya relevan pada mode warisan (tanpa sesi).
+            // Pada multi-sesi, pemenang ditentukan per sesi (lihat rekap_sesi).
+            $isWinner = ! $hasSesi && ($maxVotes > 0 && $votes === $maxVotes);
 
             return [
                 'id' => $k->id,
@@ -164,7 +198,12 @@ class HasilVotingController extends Controller
         // 3. Breakdown per Wilayah (RT/RW)
         $wilayahUsers = User::query()
             ->where('role', 'warga')
-            ->leftJoin('votes', 'votes.user_id', '=', 'users.id')
+            ->leftJoin('votes', function ($join) use ($hasSesi): void {
+                $join->on('votes.user_id', '=', 'users.id');
+                if ($hasSesi) {
+                    $join->whereNotNull('votes.sesi_pemilihan_id');
+                }
+            })
             ->selectRaw('users.rt, users.rw, count(distinct users.id) as total_dpt, count(distinct votes.id) as total_suara')
             ->groupBy('users.rw', 'users.rt')
             ->orderByRaw('users.rw IS NULL, users.rw ASC')
@@ -175,6 +214,7 @@ class HasilVotingController extends Controller
         $voteBreakdown = DB::table('votes')
             ->join('users', 'votes.user_id', '=', 'users.id')
             ->where('users.role', 'warga')
+            ->when($hasSesi, fn ($q) => $q->whereNotNull('votes.sesi_pemilihan_id'))
             ->selectRaw('users.rw, users.rt, votes.kandidat_id, count(*) as count')
             ->groupBy('users.rw', 'users.rt', 'votes.kandidat_id')
             ->get();
@@ -276,6 +316,62 @@ class HasilVotingController extends Controller
         $integrityHash = hash('sha256', $auditSeed);
         $blockId = 'BLK-'.strtoupper(substr($integrityHash, 0, 12));
 
+        // 7. Rekap per Sesi Pemilihan (menjawab skenario: hasil ditampilkan per RT/RW).
+        //    Setiap sesi menampilkan wilayah, total DPT wilayah, suara masuk, dan
+        //    perolehan + pemenang pada sesi tersebut.
+        $rekapSesi = SesiPemilihan::query()
+            ->withCount('votes')
+            ->orderBy('start_at')
+            ->get()
+            ->map(function (SesiPemilihan $sesi) use ($kandidats): array {
+                $sesiVotes = Vote::query()->where('sesi_pemilihan_id', $sesi->id);
+                $suaraMasuk = (clone $sesiVotes)->count();
+
+                // Perolehan suara per paslon pada sesi ini.
+                $perKandidat = [];
+                foreach ($kandidats as $k) {
+                    $perKandidat[(int) $k['id']] = (clone $sesiVotes)->where('kandidat_id', $k['id'])->count();
+                }
+
+                // Pemenang sesi (suara terbanyak; seri => null).
+                $maxSuara = $perKandidat ? max($perKandidat) : 0;
+                $leaders = collect($perKandidat)
+                    ->filter(fn ($count): bool => $count === $maxSuara && $count > 0)
+                    ->keys();
+                $isTie = $leaders->count() > 1;
+                $leaderId = $isTie || $maxSuara === 0 ? null : $leaders->first();
+                $leaderLabel = '-';
+                if ($leaderId) {
+                    $leader = collect($kandidats)->firstWhere('id', $leaderId);
+                    if ($leader) {
+                        $leaderLabel = 'No. '.$leader['no_urut'].' ('.$leader['nama_ketua'].')';
+                    }
+                }
+
+                // DPT wilayah sesi: warga yang RT/RW-nya masuk cakupan sesi.
+                $dptWilayah = User::query()->where('role', 'warga')
+                    ->get(['rt', 'rw'])
+                    ->filter(fn (User $w): bool => $sesi->coversUser($w))
+                    ->count();
+
+                return [
+                    'id' => $sesi->id,
+                    'nama' => $sesi->nama,
+                    'wilayah_label' => $sesi->wilayah_label,
+                    'status' => $sesi->status,
+                    'status_label' => SesiPemilihan::STATUSES[$sesi->status] ?? $sesi->status,
+                    'start_at' => $sesi->start_at?->translatedFormat('d M Y, H:i'),
+                    'end_at' => $sesi->end_at?->translatedFormat('d M Y, H:i'),
+                    'dpt' => $dptWilayah,
+                    'suara_masuk' => $suaraMasuk,
+                    'turnout_percentage' => $dptWilayah > 0 ? round($suaraMasuk / $dptWilayah * 100, 1) : 0.0,
+                    'votes_per_kandidat' => $perKandidat,
+                    'leading_kandidat_id' => $leaderId,
+                    'leading_kandidat_label' => $leaderLabel,
+                ];
+            })
+            ->values();
+
         return [
             'session' => [
                 'judul' => 'Pemilihan Ketua RT/RW Kelurahan Parit Mayor',
@@ -283,6 +379,8 @@ class HasilVotingController extends Controller
                 'status' => $statusKey,
                 'status_label' => $statusLabel,
                 'status_badge_class' => $statusClasses[$statusKey] ?? 'status-closed',
+                'is_multi_session' => $hasSesi,
+                'sesi_ringkasan' => $sesiRingkasan,
             ],
             'summary' => [
                 'total_dpt' => $totalDpt,
@@ -293,6 +391,7 @@ class HasilVotingController extends Controller
             ],
             'kandidats' => $kandidats,
             'breakdown_wilayah' => $breakdownWilayah,
+            'rekap_sesi' => $rekapSesi,
             'hourly_trend' => $hourlyTrend,
             'rekap_rw' => $rekapRwList,
             'audit' => [

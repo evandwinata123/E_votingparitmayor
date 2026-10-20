@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Kandidat;
 use App\Models\Setting;
+use App\Models\SesiPemilihan;
 use App\Models\User;
 use App\Models\Vote;
 use Carbon\Carbon;
@@ -14,6 +15,270 @@ use Illuminate\Http\Request;
 
 class PemilihanController extends Controller
 {
+    /**
+     * Simpan sesi pemilihan baru (mis. Senin: RT 01 / RW 02).
+     */
+    public function storeSesi(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:255'],
+            'rt' => ['nullable', 'string', 'max:20'],
+            'rw' => ['nullable', 'string', 'max:20'],
+            'start_at' => ['required', 'date'],
+            'end_at' => ['required', 'date', 'after:start_at'],
+            'status' => ['required', 'in:scheduled,dibuka,ditutup,selesai'],
+            'kandidat_ids' => ['nullable', 'array'],
+            'kandidat_ids.*' => ['integer', 'exists:kandidat,id'],
+        ], [
+            'nama.required' => 'Nama sesi wajib diisi.',
+            'start_at.required' => 'Waktu mulai wajib diisi.',
+            'end_at.required' => 'Waktu selesai wajib diisi.',
+            'end_at.after' => 'Waktu selesai harus setelah waktu mulai.',
+        ]);
+
+        $rt = ! empty($validated['rt']) ? str_pad(trim($validated['rt']), 2, '0', STR_PAD_LEFT) : null;
+        $rw = ! empty($validated['rw']) ? str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT) : null;
+
+        $sesi = SesiPemilihan::create([
+            'nama' => $validated['nama'],
+            'rt' => $rt,
+            'rw' => $rw,
+            'start_at' => Carbon::parse($validated['start_at']),
+            'end_at' => Carbon::parse($validated['end_at']),
+            'status' => $validated['status'],
+            'kandidat_ids' => array_map('intval', $validated['kandidat_ids'] ?? []),
+        ]);
+
+        ActivityLog::record(
+            'buat_sesi',
+            "Membuat sesi pemilihan: {$sesi->nama} ({$sesi->wilayah_label}).",
+            $request->ip()
+        );
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', "Sesi pemilihan \"{$sesi->nama}\" ({$sesi->wilayah_label}) berhasil dibuat.");
+    }
+
+    /**
+     * Perbarui sesi pemilihan.
+     */
+    public function updateSesi(Request $request, SesiPemilihan $sesi): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:255'],
+            'rt' => ['nullable', 'string', 'max:20'],
+            'rw' => ['nullable', 'string', 'max:20'],
+            'start_at' => ['required', 'date'],
+            'end_at' => ['required', 'date', 'after:start_at'],
+            'status' => ['required', 'in:scheduled,dibuka,ditutup,selesai'],
+            'kandidat_ids' => ['nullable', 'array'],
+            'kandidat_ids.*' => ['integer', 'exists:kandidat,id'],
+        ], [
+            'nama.required' => 'Nama sesi wajib diisi.',
+            'start_at.required' => 'Waktu mulai wajib diisi.',
+            'end_at.required' => 'Waktu selesai wajib diisi.',
+            'end_at.after' => 'Waktu selesai harus setelah waktu mulai.',
+        ]);
+
+        $rt = ! empty($validated['rt']) ? str_pad(trim($validated['rt']), 2, '0', STR_PAD_LEFT) : null;
+        $rw = ! empty($validated['rw']) ? str_pad(trim($validated['rw']), 2, '0', STR_PAD_LEFT) : null;
+
+        $sesi->update([
+            'nama' => $validated['nama'],
+            'rt' => $rt,
+            'rw' => $rw,
+            'start_at' => Carbon::parse($validated['start_at']),
+            'end_at' => Carbon::parse($validated['end_at']),
+            'status' => $validated['status'],
+            'kandidat_ids' => array_map('intval', $validated['kandidat_ids'] ?? []),
+        ]);
+
+        ActivityLog::record(
+            'ubah_sesi',
+            "Mengubah sesi pemilihan: {$sesi->nama} ({$sesi->wilayah_label}).",
+            $request->ip()
+        );
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', "Sesi pemilihan \"{$sesi->nama}\" berhasil diperbarui.");
+    }
+
+    /**
+     * Hapus sesi pemilihan beserta suara terkait.
+     */
+    public function destroySesi(Request $request, SesiPemilihan $sesi): RedirectResponse
+    {
+        $nama = $sesi->nama;
+        $wilayah = $sesi->wilayah_label;
+
+        // Suara pada sesi ini dihapus agar tidak ada vote nyangkut null
+        // ketika sesi dihapus (votes memakai nullOnDelete).
+        $sesi->votes()->delete();
+        $sesi->delete();
+
+        ActivityLog::record(
+            'hapus_sesi',
+            "Menghapus sesi pemilihan: {$nama} ({$wilayah}).",
+            $request->ip()
+        );
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', "Sesi pemilihan \"{$nama}\" berhasil dihapus.");
+    }
+
+    /**
+     * Selesaikan sesi pemilihan (status => 'selesai').
+     *
+     * Setelah sesi ditandai selesai, perhitungan pemenang dianggap final dan
+     * akan ditampilkan di halaman Hasil (pemenang per RT/RW). Suara yang sudah
+     * masuk dipertahankan sebagai hasil resmi.
+     */
+    public function finishSesi(Request $request, SesiPemilihan $sesi): JsonResponse|RedirectResponse
+    {
+        if ($sesi->status === 'selesai') {
+            $msg = "Sesi \"{$sesi->nama}\" memang sudah berstatus Selesai.";
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => true, 'id' => $sesi->id, 'status' => 'selesai', 'message' => $msg]);
+            }
+
+            return redirect()
+                ->route('admin.kelola-pemilihan')
+                ->with('success', $msg);
+        }
+
+        $sesi->update(['status' => 'selesai']);
+
+        ActivityLog::record(
+            'selesai_sesi',
+            "Menyelesaikan sesi pemilihan: {$sesi->nama} ({$sesi->wilayah_label}). Hasil dihitung final.",
+            $request->ip()
+        );
+
+        $msg = "Sesi \"{$sesi->nama}\" ditandai Selesai. Pemenang per wilayah kini tampil di halaman Hasil.";
+        if ($request->wantsJson() || $request->ajax()) {
+            $sesi->refresh();
+
+            return response()->json([
+                'success' => true,
+                'id' => $sesi->id,
+                'status' => $sesi->computed_status,
+                'status_label' => SesiPemilihan::STATUSES[$sesi->computed_status] ?? $sesi->computed_status,
+                'message' => $msg,
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', $msg);
+    }
+
+    /**
+     * Buka sesi pemilihan langsung (status => 'dibuka').
+     */
+    public function openSesi(Request $request, SesiPemilihan $sesi): JsonResponse|RedirectResponse
+    {
+        $now = now();
+        $updates = ['status' => 'dibuka'];
+
+        if ($sesi->start_at->isFuture()) {
+            $updates['start_at'] = $now;
+        }
+
+        if ($sesi->end_at->isPast()) {
+            $updates['end_at'] = $now->copy()->addHours(2);
+        }
+
+        $sesi->update($updates);
+
+        ActivityLog::record(
+            'buka_sesi',
+            "Membuka sesi pemilihan: {$sesi->nama} ({$sesi->wilayah_label}).",
+            $request->ip()
+        );
+
+        $msg = "Sesi \"{$sesi->nama}\" berhasil dibuka. Warga di {$sesi->wilayah_label} sekarang dapat mencoblos.";
+        if ($request->wantsJson() || $request->ajax()) {
+            $sesi->refresh();
+
+            return response()->json([
+                'success' => true,
+                'id' => $sesi->id,
+                'status' => $sesi->computed_status,
+                'status_label' => SesiPemilihan::STATUSES[$sesi->computed_status] ?? $sesi->computed_status,
+                'message' => $msg,
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', $msg);
+    }
+
+    /**
+     * Kunci / tutup sementara sesi pemilihan (status => 'ditutup').
+     */
+    public function lockSesi(Request $request, SesiPemilihan $sesi): JsonResponse|RedirectResponse
+    {
+        $sesi->update(['status' => 'ditutup']);
+
+        ActivityLog::record(
+            'kunci_sesi',
+            "Mengunci sementara sesi pemilihan: {$sesi->nama} ({$sesi->wilayah_label}).",
+            $request->ip()
+        );
+
+        $msg = "Sesi \"{$sesi->nama}\" berhasil ditutup sementara.";
+        if ($request->wantsJson() || $request->ajax()) {
+            $sesi->refresh();
+
+            return response()->json([
+                'success' => true,
+                'id' => $sesi->id,
+                'status' => $sesi->computed_status,
+                'status_label' => SesiPemilihan::STATUSES[$sesi->computed_status] ?? $sesi->computed_status,
+                'message' => $msg,
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', $msg);
+    }
+
+    /**
+     * Perpanjang waktu pemungutan suara pada sesi tertentu (+menit).
+     */
+    public function extendSesi(Request $request, SesiPemilihan $sesi): RedirectResponse
+    {
+        $validated = $request->validate([
+            'minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+        ]);
+
+        $minutes = (int) $validated['minutes'];
+        $base = $sesi->end_at->isPast() ? now() : $sesi->end_at;
+        $newEndAt = $base->copy()->addMinutes($minutes);
+
+        $updates = ['end_at' => $newEndAt];
+        if (in_array($sesi->status, ['ditutup', 'selesai'])) {
+            $updates['status'] = 'dibuka';
+        }
+
+        $sesi->update($updates);
+
+        ActivityLog::record(
+            'perpanjang_sesi',
+            "Memperpanjang sesi {$sesi->nama} selama {$minutes} menit hingga ".$newEndAt->translatedFormat('d F Y, H:i').' WIB.',
+            $request->ip()
+        );
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', "Waktu sesi \"{$sesi->nama}\" diperpanjang {$minutes} menit hingga {$newEndAt->translatedFormat('d F Y, H:i')} WIB.");
+    }
+
     /**
      * Tampilkan halaman utama Kelola Pemilihan & Jadwal Sesi.
      */
@@ -47,6 +312,12 @@ class PemilihanController extends Controller
         $totalSuara = Vote::query()->count();
         $turnoutPct = $totalDpt > 0 ? round(($totalSuara / $totalDpt) * 100, 1) : 0.0;
 
+        // Daftar sesi pemilihan (multi-sesi) beserta jumlah suara tiap sesi.
+        $sesiList = SesiPemilihan::query()
+            ->withCount('votes')
+            ->orderBy('start_at')
+            ->get();
+
         return view('admin.kelola_pemilihan', [
             'status' => $statusKey,
             'status_label' => $statusLabel,
@@ -65,17 +336,65 @@ class PemilihanController extends Controller
             'target_rw' => Setting::getValue('voting_target_rw', ''),
             'all_kandidats' => $allKandidats,
             'selected_kandidat_ids' => $selectedKandidatIds,
+            'sesi_list' => $sesiList,
+            'sesi_statuses' => SesiPemilihan::STATUSES,
             'summary' => [
                 'total_dpt' => $totalDpt,
                 'total_suara' => $totalSuara,
                 'turnout_pct' => $turnoutPct,
             ],
             'recent_logs' => ActivityLog::query()
-                ->whereIn('action', ['sesi', 'jadwal_pemilihan', 'force_action', 'perpanjang_waktu'])
+                ->with('user')
+                ->whereIn('action', [
+                    'buat_sesi',
+                    'ubah_sesi',
+                    'hapus_sesi',
+                    'buka_sesi',
+                    'kunci_sesi',
+                    'selesai_sesi',
+                    'perpanjang_sesi',
+                    'sesi',
+                    'jadwal_pemilihan',
+                    'force_action',
+                    'perpanjang_waktu',
+                    'clear_logs',
+                ])
                 ->orderByDesc('created_at')
-                ->limit(6)
+                ->limit(15)
                 ->get(),
         ]);
+    }
+
+    /**
+     * Bersihkan riwayat kontrol sesi.
+     */
+    public function clearLogs(Request $request): RedirectResponse
+    {
+        $sessionActions = [
+            'buat_sesi',
+            'ubah_sesi',
+            'hapus_sesi',
+            'buka_sesi',
+            'kunci_sesi',
+            'selesai_sesi',
+            'perpanjang_sesi',
+            'sesi',
+            'jadwal_pemilihan',
+            'force_action',
+            'perpanjang_waktu',
+        ];
+
+        ActivityLog::query()->whereIn('action', $sessionActions)->delete();
+
+        ActivityLog::record(
+            'clear_logs',
+            'Membersihkan seluruh riwayat kontrol sesi pemilihan.',
+            $request->ip()
+        );
+
+        return redirect()
+            ->route('admin.kelola-pemilihan')
+            ->with('success', 'Riwayat kontrol sesi berhasil dibersihkan.');
     }
 
     /**
@@ -87,12 +406,15 @@ class PemilihanController extends Controller
             'title' => ['required', 'string', 'max:150'],
             'type' => ['required', 'string', 'in:rt_rw,rt,rw,kelurahan,lpm,custom'],
             'target_scope' => ['nullable', 'string', 'max:50'],
-            'target_rt' => ['nullable', 'string', 'max:20'],
-            'target_rw' => ['nullable', 'string', 'max:20'],
+            'target_rt' => ['nullable', 'required_if:target_scope,rt_rw', 'required_if:target_scope,rt', 'required_if:target_scope,custom', 'string', 'max:20'],
+            'target_rw' => ['nullable', 'required_if:target_scope,rt_rw', 'required_if:target_scope,rw', 'required_if:target_scope,custom', 'string', 'max:20'],
             'start_at' => ['required', 'date'],
             'end_at' => ['required', 'date', 'after:start_at'],
             'kandidat_ids' => ['nullable', 'array'],
             'kandidat_ids.*' => ['integer', 'exists:kandidat,id'],
+        ], [
+            'target_rt.required_if' => 'RT wajib diisi untuk wilayah pemilih yang dipilih.',
+            'target_rw.required_if' => 'RW wajib diisi untuk wilayah pemilih yang dipilih.',
         ]);
 
         Setting::setValue('voting_title', $validated['title']);
@@ -222,6 +544,40 @@ class PemilihanController extends Controller
             'is_after_end' => $now->gt($endAt),
             'seconds_to_start' => max(0, $now->diffInSeconds($startAt, false)),
             'seconds_to_end' => max(0, $now->diffInSeconds($endAt, false)),
+        ]);
+    }
+
+    /**
+     * Data realtime daftar sesi pemilihan untuk PANEL KENDALI CEPAT
+     * (beranda & kelola pemilihan): status terkini, jadwal, dan detik tersisa.
+     */
+    public function sesiStatuses(): JsonResponse
+    {
+        $now = now();
+
+        $daftar = SesiPemilihan::query()
+            ->orderBy('start_at')
+            ->get()
+            ->map(function (SesiPemilihan $s) use ($now): array {
+                $status = $s->computed_status;
+
+                return [
+                    'id' => $s->id,
+                    'nama' => $s->nama,
+                    'wilayah_label' => $s->wilayah_label,
+                    'status' => $status,
+                    'status_label' => SesiPemilihan::STATUSES[$status] ?? $status,
+                    'start_at_iso' => $s->start_at?->toIso8601String(),
+                    'end_at_iso' => $s->end_at?->toIso8601String(),
+                    'seconds_to_start' => $s->start_at ? max(0, (int) $now->diffInSeconds($s->start_at, false)) : 0,
+                    'seconds_to_end' => $s->end_at ? max(0, (int) $now->diffInSeconds($s->end_at, false)) : 0,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'server_now_iso' => $now->toIso8601String(),
+            'sesi' => $daftar,
         ]);
     }
 }

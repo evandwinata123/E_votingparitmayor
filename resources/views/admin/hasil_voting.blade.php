@@ -28,6 +28,10 @@ $pct = fn ($v) => number_format((float) ($v ?? 0), 1, ',', '.');
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hasil Perhitungan Suara (E-Voting) - Kelurahan Parit Mayor</title>
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <style>
         :root {
             --hv-primary: #1a5c3a;
@@ -227,6 +231,47 @@ $pct = fn ($v) => number_format((float) ($v ?? 0), 1, ',', '.');
             background: #175cd3;
             color: #ffffff;
         }
+        .status-scheduled {
+            background: #6941c6;
+            color: #ffffff;
+        }
+        /* Ringkasan multi-sesi di hero header */
+        .hv-hero-sesi {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-left: 12px;
+            vertical-align: middle;
+        }
+        .hv-sesi-chip {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+        }
+        .hv-sesi-chip strong { font-size: 13px; }
+        .hv-sesi-chip.is-aktif strong { color: #8ff0a8; }
+        .hv-sesi-chip.is-terjadwal strong { color: #d6bbfb; }
+        .hv-sesi-chip.is-selesai strong { color: #b2ddff; }
+        .hv-sesi-manage {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: #f5c518;
+            color: #3d2e00;
+            font-size: 11.5px;
+            font-weight: 800;
+            text-decoration: none;
+        }
+        .hv-sesi-manage:hover { filter: brightness(0.95); }
 
         @keyframes pulse {
             0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(50, 213, 131, 0.7); }
@@ -1065,6 +1110,17 @@ $pct = fn ($v) => number_format((float) ($v ?? 0), 1, ',', '.');
                                 <?php } ?>
                                 <span id="status-label"><?php echo $esc($session['status_label']); ?></span>
                             </span>
+                            <?php if (! empty($session['is_multi_session']) && ! empty($session['sesi_ringkasan'])) : ?>
+                                <?php $ringkasanSesi = $session['sesi_ringkasan']; ?>
+                                <span class="hv-hero-sesi" id="hv-hero-sesi" aria-label="Ringkasan sesi per wilayah">
+                                    <span class="hv-sesi-chip is-aktif"><strong><?php echo (int) $ringkasanSesi['aktif']; ?></strong> Aktif</span>
+                                    <span class="hv-sesi-chip is-terjadwal"><strong><?php echo (int) $ringkasanSesi['terjadwal']; ?></strong> Terjadwal</span>
+                                    <span class="hv-sesi-chip is-selesai"><strong><?php echo (int) $ringkasanSesi['selesai']; ?></strong> Selesai</span>
+                                    <?php if (Illuminate\Support\Facades\Route::has('admin.kelola-pemilihan')) : ?>
+                                        <a class="hv-sesi-manage" href="<?php echo route('admin.kelola-pemilihan'); ?>">Kelola Sesi</a>
+                                    <?php endif; ?>
+                                </span>
+                            <?php endif; ?>
                             <span style="font-size: 13px; color: rgba(255,255,255,0.75);">
                                 Diperbarui: <strong id="last-updated-text"><?php echo $esc($audit['last_updated']); ?></strong>
                             </span>
@@ -1398,6 +1454,77 @@ $pct = fn ($v) => number_format((float) ($v ?? 0), 1, ',', '.');
                         </table>
                     </div>
                 </div>
+
+                <!-- 3b. Rekapitulasi per Sesi Pemilihan (jadwal multi RT/RW) -->
+                <?php if (! empty($rekap_sesi)) : ?>
+                <div class="hv-section-head" style="margin-top: 34px;">
+                    <div>
+                        <h2 class="hv-section-title">
+                            <svg viewBox="0 0 24 24"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
+                            Rekapitulasi per Sesi Pemilihan (Jadwal per RT / RW)
+                        </h2>
+                        <p class="hv-section-desc">Hasil dihitung untuk setiap sesi/jadwal pemungutan suara. Setiap wilayah (RT/RW) dihitung terpisah sesuai jadwalnya.</p>
+                    </div>
+                </div>
+
+                <div class="hv-table-card">
+                    <div class="hv-table-responsive">
+                        <table class="hv-table" id="sesi-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 48px; text-align: center;">No</th>
+                                    <th>Nama Sesi &amp; Wilayah</th>
+                                    <th>Jadwal</th>
+                                    <th style="text-align: center;">Status</th>
+                                    <th style="text-align: right;">Suara Masuk</th>
+                                    <th>Paslon Terunggul</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($rekap_sesi as $idx => $s) : ?>
+                                    <tr>
+                                        <td style="text-align: center; color: var(--hv-text-muted); font-weight: 600;">
+                                            <?php echo $idx + 1; ?>
+                                        </td>
+                                        <td>
+                                            <strong style="color: var(--hv-text);"><?php echo $esc($s['nama']); ?></strong>
+                                            <div style="font-size: 12px; color: var(--hv-text-muted); display: inline-flex; align-items: center; gap: 4px;">
+                                                <svg style="width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                                                <span><?php echo $esc($s['wilayah_label']); ?></span>
+                                            </div>
+                                        </td>
+                                        <td style="font-size: 12.5px; color: var(--hv-text-muted); white-space: nowrap;">
+                                            <?php echo $esc($s['start_at']); ?><br>&rarr; <?php echo $esc($s['end_at']); ?>
+                                        </td>
+                                        <td style="text-align: center;">
+                                            <?php
+                                                $sesiBadgeClass = [
+                                                    'dibuka' => 'is-active',
+                                                    'scheduled' => 'is-scheduled',
+                                                    'ditutup' => 'is-locked',
+                                                    'selesai' => 'is-finished',
+                                                ][$s['status']] ?? 'is-locked';
+                                            ?>
+                                            <span class="badge <?php echo $sesiBadgeClass; ?>"><?php echo $esc($s['status_label']); ?></span>
+                                        </td>
+                                        <td style="text-align: right; font-weight: 700;"><?php echo $fmt($s['suara_masuk']); ?></td>
+                                        <td>
+                                            <?php if (($s['leading_kandidat_label'] ?? '-') !== '-' && $s['leading_kandidat_label'] !== null) : ?>
+                                                <span class="hv-badge-lead">
+                                                    <svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:currentColor;"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                                                    <?php echo $esc($s['leading_kandidat_label']); ?>
+                                                </span>
+                                            <?php else : ?>
+                                                <span style="color: var(--hv-text-muted);">&mdash;</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <?php endif; ?>
 
                 <!-- Dua Kolom: Tren Per Jam & Rekapitulasi per RW -->
                 <div class="hv-two-col">

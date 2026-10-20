@@ -5,11 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Kandidat;
 use App\Models\Setting;
+use App\Models\SesiPemilihan;
 use App\Models\Vote;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 
 class KandidatController extends Controller
 {
@@ -19,12 +19,32 @@ class KandidatController extends Controller
     public function index(): mixed
     {
         $kandidats = Kandidat::query()
-            ->withCount('votes')
+            ->withCount(['votes' => fn ($q) => $q->sah()])
             ->orderBy('no_urut')
             ->get();
 
-        $totalSuara = Vote::query()->count();
+        // Suara sah memakai sumber tunggal (Vote::sah) agar konsisten dengan
+        // Beranda & Hasil Voting (perbaikan B1).
+        $totalSuara = Vote::query()->sah()->count();
         $totalKandidat = $kandidats->count();
+
+        // Ringkasan status sesi: mengikuti model multi-sesi bila ada sesi,
+        // jika tidak fallback ke status global (mode warisan).
+        $isMulti = Vote::isMultiSession();
+        if ($isMulti) {
+            $sesiAktif = SesiPemilihan::query()
+                ->where('status', 'dibuka')
+                ->orderBy('start_at')
+                ->get();
+            $aktifCount = $sesiAktif->filter(fn (SesiPemilihan $s): bool => $s->computed_status === 'dibuka')->count();
+            $sesiStatus = $aktifCount > 0 ? 'dibuka' : ($sesiAktif->isNotEmpty() ? 'scheduled' : 'selesai');
+            $sesiLabel = $aktifCount > 0
+                ? $aktifCount.' sesi sedang berlangsung'
+                : ($sesiAktif->isNotEmpty() ? 'Menunggu jadwal sesi' : 'Semua sesi telah selesai');
+        } else {
+            $sesiStatus = Setting::votingStatus();
+            $sesiLabel = Setting::votingStatusLabel();
+        }
 
         // Calculate vote percentage for each candidate
         $kandidats->each(function (Kandidat $k) use ($totalSuara) {
@@ -43,8 +63,9 @@ class KandidatController extends Controller
             'stats' => [
                 'total_kandidat' => $totalKandidat,
                 'total_suara' => $totalSuara,
-                'sesi_status' => Setting::votingStatus(),
-                'sesi_label' => Setting::votingStatusLabel(),
+                'sesi_status' => $sesiStatus,
+                'sesi_label' => $sesiLabel,
+                'is_multi_session' => $isMulti,
                 'leader' => $leader,
                 'next_no_urut' => $nextNoUrut,
             ],
@@ -57,7 +78,7 @@ class KandidatController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'no_urut' => ['required', 'integer', 'min:1', 'unique:kandidat,no_urut'],
+            'no_urut' => ['required', 'integer', 'min:1'],
             'nama_ketua' => ['required', 'string', 'max:255'],
             'nama_wakil' => ['required', 'string', 'max:255'],
             'alamat' => ['nullable', 'string', 'max:500'],
@@ -67,7 +88,6 @@ class KandidatController extends Controller
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ], [
             'no_urut.required' => 'Nomor urut paslon wajib diisi.',
-            'no_urut.unique' => 'Nomor urut ini sudah digunakan oleh pasangan calon lain.',
             'no_urut.min' => 'Nomor urut minimal adalah 1.',
             'nama_ketua.required' => 'Nama calon ketua wajib diisi.',
             'nama_wakil.required' => 'Nama calon wakil wajib diisi.',
@@ -109,7 +129,7 @@ class KandidatController extends Controller
     public function update(Request $request, Kandidat $kandidat): RedirectResponse
     {
         $validated = $request->validate([
-            'no_urut' => ['required', 'integer', 'min:1', Rule::unique('kandidat', 'no_urut')->ignore($kandidat->id)],
+            'no_urut' => ['required', 'integer', 'min:1'],
             'nama_ketua' => ['required', 'string', 'max:255'],
             'nama_wakil' => ['required', 'string', 'max:255'],
             'alamat' => ['nullable', 'string', 'max:500'],
@@ -120,7 +140,6 @@ class KandidatController extends Controller
             'hapus_foto' => ['nullable'],
         ], [
             'no_urut.required' => 'Nomor urut paslon wajib diisi.',
-            'no_urut.unique' => 'Nomor urut ini sudah digunakan oleh pasangan calon lain.',
             'nama_ketua.required' => 'Nama calon ketua wajib diisi.',
             'nama_wakil.required' => 'Nama calon wakil wajib diisi.',
             'foto.image' => 'Berkas foto harus berupa gambar.',

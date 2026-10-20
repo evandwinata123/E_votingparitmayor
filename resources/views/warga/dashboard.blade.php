@@ -1,12 +1,21 @@
-<?php
+﻿<?php
 use Illuminate\Support\Facades\Auth;
 
 /** @var \App\Models\User $user */
 /** @var \App\Models\Vote|null $vote */
 /** @var bool $has_voted */
+/** @var bool|null $is_eligible */
+/** @var bool|null $is_out_of_scope */
+/** @var bool|null $has_sesi */
+/** @var string|null $target_scope_label */
 /** @var \Illuminate\Database\Eloquent\Collection|\App\Models\Kandidat[] $kandidat */
 /** @var \Illuminate\Support\Collection $perolehan */
 /** @var array $sesi */
+/** @var \App\Models\SesiPemilihan|null $active_sesi */
+/** @var \App\Models\SesiPemilihan|null $upcoming_sesi */
+/** @var bool|null $sesi_dibuka */
+/** @var array|null $per_rt */
+/** @var array|null $pemenang_per_rt */
 /** @var int $dpt_count */
 /** @var int $vote_count */
 
@@ -14,17 +23,46 @@ $fmt = fn ($val) => number_format((float) $val, 0, ',', '.');
 $pct = fn ($val) => number_format((float) $val, 1, ',', '.');
 $esc = fn ($val) => htmlspecialchars((string) $val, ENT_QUOTES, 'UTF-8');
 
+// ---- Ikon SVG (gaya Lucide) ----
+$icons = [
+    'vote'     => '<path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/>',
+    'pin'      => '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    'check'    => '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    'alert'    => '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    'clock'    => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    'calendar' => '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    'id'       => '<rect width="18" height="14" x="3" y="5" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M15 9h3M15 13h3M6 17c.5-1.5 1.5-2 3-2s2.5.5 3 2"/>',
+    'user'     => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    'file'     => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
+    'printer'  => '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+    'trophy'   => '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-1.21 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98 1.21 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+    'scale'    => '<path d="M12 3v18M5 7h14M5 7l-3 8a4 4 0 0 0 6 0L5 7zM19 7l-3 8a4 4 0 0 0 6 0l-3-8z"/>',
+    'landmark' => '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2 3 7h18z"/>',
+    'ban'      => '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    'shield'   => '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+];
+$ic = fn (string $name, string $cls = '') => '<svg class="ic ' . $cls . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($icons[$name] ?? '') . '</svg>';
+
 $currentUser = $user ?? Auth::user();
 $isVerified = $currentUser?->isVerified() ?? false;
 $hasVoted = $has_voted ?? ($currentUser?->hasVoted() ?? false);
 $userVote = $vote ?? $currentUser?->vote;
 $isEligible = $is_eligible ?? true;
+$isOutOfScope = ! empty($is_out_of_scope);
+$hasSesi = $has_sesi ?? (($active_sesi !== null) || ($upcoming_sesi !== null));
 $targetScopeLabel = $target_scope_label ?? 'Seluruh Kelurahan Parit Mayor';
 
 $activeTab = request()->query('tab', 'beranda');
 if (!in_array($activeTab, ['beranda', 'bukti', 'hasil'], true)) {
     $activeTab = 'beranda';
 }
+
+// Sesi aktif & sesi akan datang (mode multi-sesi).
+$sesiAktif = $active_sesi ?? null;
+$upcomingSesi = $upcoming_sesi ?? null;
+
+// Pemenang resmi per RT/RW dari sesi yang sudah selesai (mode multi-sesi).
+$pemenangPerRt = $pemenang_per_rt ?? [];
 
 $firstName = explode(' ', trim($currentUser?->name ?? 'Warga'))[0] ?: 'Warga';
 $partisipasi = $dpt_count > 0 ? round($vote_count / $dpt_count * 100, 1) : 0;
@@ -36,316 +74,19 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="csrf-token" content="<?php echo csrf_token(); ?>">
-    <meta name="theme-color" content="#1f9d55">
+    <meta name="theme-color" content="#0b3d20">
     <title>Beranda Warga - E-Voting Kelurahan Parit Mayor</title>
-    <style>
-        :root {
-            --green: #1f9d55;
-            --green-dark: #146c3a;
-            --green-soft: #e7f6ec;
-            --yellow: #f5c518;
-            --yellow-soft: #fff6d6;
-            --white: #ffffff;
-            --bg: #f5f8f4;
-            --text: #16241b;
-            --muted: #62726a;
-            --line: #e2ebe5;
-            --shadow: 0 6px 20px rgba(20, 108, 58, .09);
-            --r-lg: 20px;
-            --r-md: 14px;
-            --r-sm: 10px;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background: #e9efe9;
-            color: var(--text);
-            line-height: 1.5;
-        }
-        .app {
-            max-width: 480px;
-            min-height: 100vh;
-            margin: 0 auto;
-            background: var(--bg);
-            position: relative;
-            padding-bottom: 92px;
-            box-shadow: 0 0 40px rgba(0,0,0,.08);
-        }
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
 
-        /* ---------- HERO HEADER ---------- */
-        .hero {
-            background: linear-gradient(160deg, #3fbf6f 0%, #8fd66a 55%, #f5e26a 100%);
-            padding: 16px 18px 70px;
-            border-radius: 0 0 32px 32px;
-            position: relative;
-            overflow: hidden;
-        }
-        .hero::after {
-            content: ''; position: absolute; right: -50px; top: -50px;
-            width: 180px; height: 180px; border-radius: 50%;
-            background: rgba(255,255,255,.18);
-        }
-        .hero-top { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 1; }
-        .brand { 
-    display: flex; 
-    align-items: center; 
-    gap: 8px; 
-    font-weight: 800; 
-    font-size: 16px; 
-    color: var(--green-dark); 
-}
+    <!-- Font Inter (Google Fonts) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-/* Mengatur ukuran wadah logo tanpa bingkai & shadow */
-.brand-logo {
-    width: 40px; 
-    height: 40px;
-    display: flex; 
-    align-items: center; 
-    justify-content: center;
-}
-
-/* Memastikan gambar logo pas & proporsional */
-.brand-logo img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-        .hero-actions { display: flex; align-items: center; gap: 8px; }
-        .icon-chip {
-            width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.75);
-            display: flex; align-items: center; justify-content: center; border: none; color: var(--green-dark);
-        }
-        .icon-chip button, button.icon-chip { cursor: pointer; }
-        .logout-btn {
-            display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
-            border-radius: 999px; background: rgba(255,255,255,.9); border: 1px solid rgba(31,157,85,.25);
-            color: var(--green-dark); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer;
-            box-shadow: 0 2px 8px rgba(0,0,0,.08); transition: background .15s ease, transform .1s ease;
-        }
-        .logout-btn:hover { background: #fff; }
-        .logout-btn:active { transform: scale(.97); }
-        .logout-btn svg { width: 17px; height: 17px; }
-        .hero-title { margin-top: 22px; font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.2; position: relative; z-index: 1; }
-        .hero-sub { font-size: 13.5px; color: #274533; margin-top: 2px; position: relative; z-index: 1; }
-        .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; position: relative; z-index: 1; }
-        .pill {
-            background: rgba(255,255,255,.8); color: var(--green-dark);
-            padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-        }
-
-        /* ---------- LAYOUT ---------- */
-        .content { padding: 0 16px; }
-        .lift { margin-top: -48px; position: relative; z-index: 2; }
-        .section { margin-top: 22px; }
-        .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
-        .section-title { font-size: 17px; font-weight: 800; }
-        .section-sub { font-size: 12px; color: var(--muted); }
-        .link-btn { background: none; border: none; color: var(--green); font-size: 12.5px; font-weight: 700; cursor: pointer; }
-
-        .card {
-            background: var(--white); border: 1px solid var(--line);
-            border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow);
-        }
-
-        /* ---------- ACTIVE ELECTION CARD ---------- */
-        .election-card { padding: 18px; position: relative; overflow: hidden; }
-        .election-card::after {
-            content: '🗳️'; position: absolute; right: 14px; top: 10px; font-size: 44px; opacity: .9;
-        }
-        .tag {
-            display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
-            background: var(--yellow-soft); color: #8a6a00; margin-bottom: 8px;
-        }
-        .tag.green { background: var(--green-soft); color: var(--green-dark); }
-        .tag.gray { background: #eef1ef; color: #51605a; }
-        .election-title { font-size: 20px; font-weight: 800; line-height: 1.25; padding-right: 56px; }
-        .election-desc { font-size: 12.5px; color: var(--muted); margin: 6px 0 14px; }
-
-        .btn {
-            width: 100%; min-height: 48px; border: none; border-radius: 999px; cursor: pointer;
-            font-size: 15px; font-weight: 700; color: #fff;
-            background: linear-gradient(90deg, #1f9d55, #6cc24a);
-            box-shadow: 0 6px 14px rgba(31,157,85,.28);
-            display: flex; align-items: center; justify-content: center; gap: 8px;
-            transition: transform .1s;
-        }
-        .btn:active { transform: scale(.98); }
-        .btn:disabled { background: #cfd8d3; color: #6c7a73; box-shadow: none; cursor: not-allowed; }
-        .btn.yellow { background: linear-gradient(90deg, #f5c518, #ffdf5c); color: #4a3a00; box-shadow: 0 6px 14px rgba(245,197,24,.35); }
-        .btn.dark { background: #334155; box-shadow: none; }
-        .btn.small { min-height: 40px; font-size: 13.5px; }
-        .btn.ghost {
-            background: #fff; color: var(--green-dark); border: 1.5px solid #bfe3cc; box-shadow: none;
-        }
-
-        /* ---------- STATS ---------- */
-        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-        .stat { padding: 14px; }
-        .stat-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
-        .stat-value { font-size: 15px; font-weight: 800; margin-top: 6px; line-height: 1.25; }
-        .stat-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-        .c-green { color: #16a34a; } .c-orange { color: #ea580c; } .c-red { color: #dc2626; } .c-gray { color: #64748b; }
-
-        /* ---------- HORIZONTAL CANDIDATES (Beranda) ---------- */
-        .hscroll { display: flex; gap: 12px; overflow-x: auto; padding: 4px 16px 10px; margin: 0 -16px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-        .hscroll::-webkit-scrollbar { display: none; }
-        .mini-cand {
-            flex: 0 0 168px; scroll-snap-align: start; background: #fff; border: 1px solid var(--line);
-            border-radius: var(--r-lg); padding: 14px 12px; text-align: center; box-shadow: var(--shadow);
-        }
-        .avatar-pair { display: flex; justify-content: center; margin-bottom: 10px; }
-        .avatar {
-            width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--yellow);
-            background: var(--green-soft); color: var(--green); display: flex; align-items: center; justify-content: center;
-            overflow: hidden; font-size: 22px;
-        }
-        .avatar + .avatar { margin-left: -12px; border-color: var(--green); background: var(--yellow-soft); color: #b58900; }
-        .avatar img { width: 100%; height: 100%; object-fit: cover; }
-        .mini-name { font-size: 13px; font-weight: 700; line-height: 1.3; min-height: 34px; }
-
-        /* ---------- PROGRESS RING ---------- */
-        .ring-row { display: flex; align-items: center; gap: 16px; }
-        .ring {
-            --p: 0; width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
-            background: conic-gradient(var(--green) calc(var(--p) * 1%), #e5ede8 0);
-            display: flex; align-items: center; justify-content: center;
-        }
-        .ring span {
-            width: 58px; height: 58px; border-radius: 50%; background: #fff;
-            display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: var(--green-dark);
-        }
-        .bar-bg { height: 10px; background: #e5ede8; border-radius: 999px; overflow: hidden; }
-        .bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--green), #b9d93a, var(--yellow)); transition: width .6s; }
-
-        /* ---------- STEPS ---------- */
-        .steps { display: flex; flex-direction: column; gap: 10px; }
-        .step { display: flex; gap: 12px; align-items: flex-start; }
-        .step-no {
-            width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
-            background: var(--yellow); color: #4a3a00; font-weight: 800; font-size: 13px;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .step b { font-size: 13.5px; display: block; }
-        .step p { font-size: 12.5px; color: var(--muted); }
-
-        /* ---------- CANDIDATE CARD (Bilik) ---------- */
-        .cand-list { display: flex; flex-direction: column; gap: 16px; }
-        .cand-card { background: #fff; border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: 14px; box-shadow: var(--shadow); position: relative; }
-        .cand-badge {
-            position: absolute; top: 22px; left: 22px; z-index: 2;
-            background: var(--yellow); color: #4a3a00; font-weight: 800; font-size: 13px;
-            padding: 4px 12px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.15);
-        }
-        .cand-photo {
-            height: 190px; border-radius: var(--r-md); overflow: hidden; margin-bottom: 12px;
-            background: linear-gradient(135deg, var(--green-soft), var(--yellow-soft));
-            display: flex; align-items: center; justify-content: center; color: #7fa68e;
-        }
-        .cand-photo img { width: 100%; height: 100%; object-fit: cover; }
-        .cand-name { font-size: 16.5px; font-weight: 800; line-height: 1.3; }
-        .cand-wakil { font-size: 13.5px; color: var(--muted); }
-        .cand-addr { font-size: 11.5px; color: var(--muted); margin: 8px 0 12px; padding-top: 8px; border-top: 1px dashed var(--line); }
-        .cand-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
-
-        /* ---------- COMPACT CANDIDATE ROW ---------- */
-        #pilih { scroll-margin-top: 12px; }
-        .cand-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-        .cand-row {
-            display: flex; flex-direction: column; gap: 10px; background: #fff;
-            border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 10px; box-shadow: var(--shadow);
-        }
-        .cand-row.picked { border-color: var(--green); background: #f6fcf8; }
-        .cand-thumb {
-            width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; position: relative;
-            background: linear-gradient(135deg, var(--green-soft), var(--yellow-soft));
-            display: flex; align-items: center; justify-content: center; font-size: 40px; color: #7fa68e;
-        }
-        .cand-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
-        .cand-no {
-            position: absolute; left: 6px; top: 6px; background: var(--yellow); color: #4a3a00;
-            font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; box-shadow: 0 2px 5px rgba(0,0,0,.15);
-        }
-        .cand-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-        .cand-row-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; }
-        .cand-row-wakil { font-size: 12px; color: var(--muted); line-height: 1.25; }
-        .cand-row-wil { font-size: 11px; color: var(--muted); margin: 3px 0 8px; }
-        .cand-btns { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
-        .btn.xs { min-height: 34px; font-size: 12px; padding: 0 8px; box-shadow: none; }
-
-        /* ---------- ALERT ---------- */
-        .alert { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 600; margin-bottom: 14px; }
-        .alert-success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-        .alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-        .alert-warn { background: var(--yellow-soft); color: #7a5b00; border: 1px solid #f3dc86; }
-
-        /* ---------- RECEIPT ---------- */
-        .ticket { background: #fff; border: 2px dashed #a8d9b9; border-radius: var(--r-lg); padding: 22px 18px; box-shadow: var(--shadow); }
-        .ticket-head { text-align: center; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 2px dashed var(--line); }
-        .ticket-title { font-size: 16px; font-weight: 800; color: var(--green-dark); text-transform: uppercase; }
-        .ticket-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f0f4f1; font-size: 13px; }
-        .ticket-row span:first-child { color: var(--muted); }
-        .ticket-row span:last-child { font-weight: 700; text-align: right; }
-        .qr { width: 110px; height: 110px; margin: 16px auto 8px; background: var(--bg); border: 2px solid var(--line); border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; color: var(--muted); padding: 6px; }
-
-        /* ---------- RESULT ---------- */
-        .result { margin-bottom: 12px; }
-        .result-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
-        .result-name { font-weight: 700; }
-        .result-score { font-weight: 800; color: var(--green-dark); white-space: nowrap; }
-
-        .empty { text-align: center; padding: 34px 18px; }
-        .empty .big { font-size: 42px; margin-bottom: 8px; }
-        .empty h3 { font-size: 16px; margin-bottom: 4px; }
-        .empty p { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
-
-        /* ---------- BOTTOM NAV ---------- */
-        .bottom-nav {
-            position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-            width: 100%; max-width: 480px; z-index: 60;
-            background: #fff; border-top: 1px solid var(--line);
-            border-radius: 22px 22px 0 0; box-shadow: 0 -6px 20px rgba(0,0,0,.06);
-            display: grid; grid-template-columns: repeat(3, 1fr);
-            padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-        }
-        .nav-btn {
-            background: none; border: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px;
-            font-size: 11px; font-weight: 600; color: #7b8a82; padding: 6px 0; border-radius: 14px;
-        }
-        .nav-btn svg { width: 24px; height: 24px; }
-        .nav-btn.active { color: var(--green); }
-        .nav-btn.active .nav-ic { background: var(--green-soft); }
-        .nav-ic { padding: 4px 16px; border-radius: 999px; display: flex; }
-
-        /* ---------- MODALS / SHEET ---------- */
-        .overlay {
-            position: fixed; inset: 0; background: rgba(12, 34, 24, .6); backdrop-filter: blur(3px);
-            z-index: 100; display: flex; align-items: flex-end; justify-content: center;
-            opacity: 0; pointer-events: none; transition: opacity .2s;
-        }
-        .overlay.open { opacity: 1; pointer-events: auto; }
-        .overlay.center { align-items: center; padding: 16px; }
-        .sheet {
-            background: #fff; width: 100%; max-width: 480px; max-height: 82vh; overflow-y: auto;
-            border-radius: 24px 24px 0 0; padding: 12px 18px 24px; transform: translateY(40px); transition: transform .25s;
-        }
-        .overlay.open .sheet { transform: translateY(0); }
-        .grab { width: 44px; height: 4px; border-radius: 4px; background: #d3ddd7; margin: 0 auto 14px; }
-        .sheet h3 { font-size: 17px; font-weight: 800; }
-        .sheet .visi { margin: 12px 0 16px; font-size: 13.5px; color: #33443a; white-space: pre-line; background: var(--bg); border-radius: var(--r-md); padding: 14px; border: 1px solid var(--line); }
-        .dialog { background: #fff; border-radius: 22px; width: 100%; max-width: 400px; padding: 24px 18px; text-align: center; transform: translateY(20px); transition: transform .2s; }
-        .overlay.open .dialog { transform: translateY(0); }
-        .dialog-ic { width: 58px; height: 58px; border-radius: 50%; background: var(--yellow-soft); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 28px; }
-        .dialog h3 { font-size: 17px; margin-bottom: 6px; }
-        .dialog p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
-        .dialog-actions { display: flex; gap: 10px; }
-        .dialog-actions .btn { min-height: 46px; font-size: 14px; }
-
-        @media print {
-            .hero, .bottom-nav, .no-print { display: none !important; }
-            body, .app { background: #fff; box-shadow: none; padding: 0; }
-            .ticket { border: 2px solid #000; box-shadow: none; }
-        }
-    </style>
+    <link rel="stylesheet" href="{{ asset('css/warga-dashboard.css') }}">
 </head>
 <body>
 <div class="app">
@@ -354,11 +95,11 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
     <header class="hero">
         <div class="hero-top">
             <div class="brand">
-    <div class="brand-logo">
-        <img src="{{ asset('images/logoparma.png') }}" alt="Logo E-Voting">
-    </div>
-    <span>E-VOTE Paritmayor</span>
-</div>
+                <div class="brand-logo">
+                    <img src="{{ asset('images/logoparma.png') }}" alt="Logo E-Voting">
+                </div>
+                <span>E-VOTE Paritmayor</span>
+            </div>
             <div class="hero-actions">
                 <form method="POST" action="<?php echo route('logout'); ?>" onsubmit="return confirm('Yakin ingin keluar dari akun? Pastikan Anda sudah menyelesaikan pilihan Anda.');">
                     <?php echo csrf_field(); ?>
@@ -371,26 +112,20 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
         </div>
 
         <h1 class="hero-title">Selamat Datang, <?php echo $esc($firstName); ?>!</h1>
-        <p class="hero-sub">Mari gunakan hak suaramu hari ini</p>
+        <p class="hero-sub">Mari gunakan hak suara Anda hari ini</p>
         <div class="hero-meta">
-            <span class="pill">🆔 <?php echo $esc(\App\Models\User::maskNik($currentUser?->nik)); ?></span>
-            <span class="pill inline-flex items-center gap-2">
-                <img src="/images/location.png"
-                alt="Lokasi" 
-                style="width: 16px; height: 16px; object-fit: contain;">
-
-                <?php echo $esc($currentUser?->wilayah ?? 'RT - / RW -'); ?>
-            </span>
+            <span class="pill"><?php echo $ic('id', 'ic-sm'); ?> <?php echo $esc(\App\Models\User::maskNik($currentUser?->nik)); ?></span>
+            <span class="pill"><?php echo $ic('pin', 'ic-sm'); ?> <?php echo $esc($currentUser?->wilayah ?? 'RT - / RW -'); ?></span>
         </div>
     </header>
 
     <main class="content">
 
         <?php if (session('success')): ?>
-            <div class="alert alert-success lift"><span>✅</span><span><?php echo $esc(session('success')); ?></span></div>
+            <div class="alert alert-success lift"><?php echo $ic('check'); ?><span><?php echo $esc(session('success')); ?></span></div>
         <?php endif; ?>
         <?php if (session('error')): ?>
-            <div class="alert alert-error lift"><span>⚠️</span><span><?php echo $esc(session('error')); ?></span></div>
+            <div class="alert alert-error lift"><?php echo $ic('alert'); ?><span><?php echo $esc(session('error')); ?></span></div>
         <?php endif; ?>
 
         <!-- ================= TAB: BERANDA ================= -->
@@ -399,11 +134,15 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
             <!-- Kartu pemilihan aktif -->
             <div class="card election-card lift">
                 <?php if ($hasVoted): ?>
-                    <span class="tag green">Suara Tercatat</span>
+                    <span class="tag green"><?php echo $ic('check', 'ic-sm'); ?> Suara Tercatat</span>
                 <?php elseif ($sesiDibuka): ?>
-                    <span class="tag">Pemilihan Aktif</span>
+                    <span class="tag"><?php echo $ic('vote', 'ic-sm'); ?> Pemilihan Aktif</span>
                 <?php else: ?>
                     <span class="tag gray"><?php echo $esc($sesi['label']); ?></span>
+                <?php endif; ?>
+
+                <?php if (! empty($active_sesi)): ?>
+                    <div><span class="sesi-badge"><?php echo $ic('vote', 'ic-sm'); ?> Sesi Wilayah: <?php echo $esc($active_sesi->wilayah_label); ?></span></div>
                 <?php endif; ?>
 
                 <h2 class="election-title"><?php echo $esc($sesi['judul']); ?></h2>
@@ -412,19 +151,40 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                         Terima kasih sudah berpartisipasi. Simpan bukti voting digital Anda.
                     <?php elseif ($sesiDibuka): ?>
                         Pilih pasangan calon sebelum sesi pemilihan berakhir.
+                    <?php elseif ($upcomingSesi): ?>
+                        Sesi wilayah Anda (<?php echo $esc(optional($upcomingSesi)->wilayah_label); ?>) dijadwalkan pada <strong><?php echo $esc(optional(optional($upcomingSesi)->start_at)->translatedFormat('d F Y, H:i')); ?> &ndash; <?php echo $esc(optional(optional($upcomingSesi)->end_at)->translatedFormat('H:i')); ?> WIB</strong>.
+                    <?php elseif (! $hasSesi): ?>
+                        Panitia pemilihan belum menambahkan jadwal sesi untuk wilayah Anda (<?php echo $esc($currentUser?->wilayah); ?>). Silakan tunggu pengumuman jadwal sesi dari panitia.
                     <?php else: ?>
-                        Sesi pemungutan suara saat ini: <?php echo $esc(strtolower($sesi['label'])); ?>.
+                        Sesi pemungutan suara saat ini: <?php echo $esc(mb_strtolower((string) ($sesi['label'] ?? ''), 'UTF-8')); ?>.
                     <?php endif; ?>
                 </p>
 
                 <?php if ($hasVoted): ?>
-                    <button type="button" class="btn yellow" onclick="switchTab('bukti')">📄 Lihat Bukti Voting</button>
+                    <button type="button" class="btn yellow" onclick="switchTab('bukti')"><?php echo $ic('file'); ?> Lihat Bukti Voting</button>
                 <?php elseif ($sesiDibuka): ?>
-                    <button type="button" class="btn" onclick="goVote()">Mulai Memilih</button>
+                    <button type="button" class="btn" onclick="goVote()"><?php echo $ic('vote'); ?> Mulai Memilih</button>
+                <?php elseif ($upcomingSesi): ?>
+                    <button type="button" class="btn" disabled><?php echo $ic('clock'); ?> Menunggu Jadwal (<?php echo $esc($upcomingSesi->start_at?->translatedFormat('H:i')); ?> WIB)</button>
                 <?php else: ?>
                     <button type="button" class="btn" disabled>Belum Tersedia</button>
                 <?php endif; ?>
             </div>
+
+            <?php if ($upcomingSesi && ! $sesiAktif && ! $hasVoted): ?>
+                <div class="schedule-card">
+                    <?php echo $ic('calendar'); ?>
+                    <div>
+                        <strong class="h">Jadwal Pemilihan Wilayah Anda: <?php echo $esc($upcomingSesi->nama ?? ''); ?></strong>
+                        <p>Wilayah: <strong><?php echo $esc(isset($upcomingSesi) ? ($upcomingSesi->wilayah_label ?? '') : ''); ?></strong></p>
+                        <div class="schedule-time">
+                            <?php echo $ic('clock', 'ic-sm'); ?>
+                            <?php echo $esc($upcomingSesi->start_at?->translatedFormat('l, d F Y - \J\a\m H:i')); ?> s/d <?php echo $esc($upcomingSesi->end_at?->translatedFormat('H:i \W\I\B')); ?>
+                        </div>
+                        <p class="note">Bilik suara akan otomatis dibuka begitu jam pemilihan dimulai. Anda dapat kembali ke halaman ini pada jam tersebut untuk mencoblos.</p>
+                    </div>
+                </div>
+            <?php endif; ?>
 
             <!-- Status -->
             <section class="section">
@@ -432,16 +192,38 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                     <div class="card stat">
                         <div class="stat-label">Status DPT</div>
                         <div class="stat-value <?php echo $isVerified ? 'c-green' : 'c-orange'; ?>">
-                            <?php echo $isVerified ? '✓ Terverifikasi' : '⏳ Menunggu'; ?>
+                            <?php echo $isVerified ? $ic('shield') . ' Terverifikasi' : $ic('clock') . ' Menunggu'; ?>
                         </div>
                         <div class="stat-desc">Daftar Pemilih Tetap</div>
                     </div>
                     <div class="card stat">
                         <div class="stat-label">Hak Pilih</div>
-                        <div class="stat-value <?php echo $hasVoted ? 'c-green' : 'c-red'; ?>">
-                            <?php echo $hasVoted ? '✅ Sudah Memilih' : '⚠️ Belum Memilih'; ?>
+                        <div class="stat-value <?php echo $hasVoted ? 'c-green' : ($sesiDibuka ? 'c-red' : 'c-orange'); ?>">
+                            <?php
+                            if ($hasVoted) {
+                                echo $ic('check') . ' Sudah Memilih';
+                            } elseif ($sesiDibuka) {
+                                echo $ic('alert') . ' Belum Memilih';
+                            } elseif ($upcomingSesi) {
+                                echo $ic('clock') . ' Menunggu Jadwal';
+                            } else {
+                                echo $ic('clock') . ' Menunggu Sesi';
+                            }
+                            ?>
                         </div>
-                        <div class="stat-desc"><?php echo $hasVoted ? 'Suara tercatat' : 'Gunakan hak suara Anda'; ?></div>
+                        <div class="stat-desc">
+                            <?php
+                            if ($hasVoted) {
+                                echo 'Suara tercatat';
+                            } elseif ($sesiDibuka) {
+                                echo 'Gunakan hak suara Anda';
+                            } elseif ($upcomingSesi) {
+                                echo 'Sesi dijadwalkan';
+                            } else {
+                                echo 'Jadwal belum ditentukan';
+                            }
+                            ?>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -449,24 +231,34 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
             <!-- Pilih kandidat (ringkas) -->
             <section class="section" id="pilih">
                 <div class="section-head">
-                    <h2 class="section-title">🗳️ Pilih Pasangan Calon</h2>
-                    <span class="section-sub"><?php echo count($kandidat); ?> paslon</span>
+                    <h2 class="section-title"><?php echo $ic('vote'); ?> Pilih Pasangan Calon</h2>
+                    <span class="badge-count"><?php echo count($kandidat); ?> paslon</span>
                 </div>
 
-                <?php if (!$isEligible): ?>
-                    <div class="alert alert-error"><span>⚠️</span><span>Alamat Anda (<?php echo $esc($currentUser?->wilayah); ?>) berada di luar cakupan pemilih pemilihan ini (<?php echo $esc($targetScopeLabel); ?>).</span></div>
+                <?php if ($isOutOfScope && !$hasVoted): ?>
+                    <div class="alert alert-error"><?php echo $ic('alert'); ?><span>Alamat Anda (<?php echo $esc($currentUser?->wilayah); ?>) berada di luar cakupan pemilih pemilihan ini (<?php echo $esc($targetScopeLabel); ?>).</span></div>
                 <?php endif; ?>
                 <?php if ($hasVoted): ?>
-                    <div class="alert alert-success"><span>✅</span><span>Anda telah memberikan suara. Hak suara tersimpan dengan aman.</span></div>
+                    <div class="alert alert-success"><?php echo $ic('check'); ?><span>Anda telah memberikan suara. Hak suara tersimpan dengan aman.</span></div>
                 <?php elseif ($isEligible && !$isVerified): ?>
-                    <div class="alert alert-warn"><span>⏳</span><span>Akun Anda menunggu verifikasi DPT sebelum bisa memilih.</span></div>
+                    <div class="alert alert-warn"><?php echo $ic('clock'); ?><span>Akun Anda menunggu verifikasi DPT sebelum bisa memilih.</span></div>
                 <?php endif; ?>
 
                 <?php if ($kandidat->isEmpty()): ?>
-                    <div class="card empty" style="padding:22px;">
-                        <div class="big">🗳️</div>
+                    <div class="card empty">
+                        <div class="big"><?php echo $ic('vote', 'ic-lg'); ?></div>
                         <h3>Tidak Ada Pasangan Calon</h3>
-                        <p style="margin:0;">Belum ada paslon untuk wilayah Anda (<?php echo $esc($currentUser?->wilayah); ?>).</p>
+                        <p style="margin:0;">
+                            <?php if ($sesiAktif): ?>
+                                Belum ada pasangan calon pada sesi <strong><?php echo $esc($sesiAktif->nama); ?></strong> untuk wilayah Anda.
+                            <?php elseif ($isOutOfScope): ?>
+                                Alamat Anda (<?php echo $esc($currentUser?->wilayah); ?>) berada di luar cakupan pemilih sesi ini.
+                            <?php elseif (! $hasSesi): ?>
+                                Panitia pemilihan belum menambahkan jadwal sesi untuk wilayah Anda (<?php echo $esc($currentUser?->wilayah); ?>). Pasangan calon dan bilik suara akan ditampilkan saat panitia menjadwalkan sesi pemilihan.
+                            <?php else: ?>
+                                Belum ada sesi pemilihan yang aktif untuk wilayah Anda saat ini.
+                            <?php endif; ?>
+                        </p>
                     </div>
                 <?php else: ?>
                     <div class="cand-stack">
@@ -475,13 +267,13 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                                 <div class="cand-thumb">
                                     <?php if ($k->foto_url): ?>
                                         <img src="<?php echo $esc($k->foto_url); ?>" alt="Foto Paslon <?php echo $esc($k->no_urut); ?>" loading="lazy">
-                                    <?php else: ?>👤<?php endif; ?>
+                                    <?php else: ?><?php echo $ic('user', 'ic-xl'); ?><?php endif; ?>
                                     <span class="cand-no">0<?php echo $esc($k->no_urut); ?></span>
                                 </div>
                                 <div class="cand-info">
                                     <div class="cand-row-name"><?php echo $esc($k->nama_ketua); ?></div>
                                     <div class="cand-row-wakil">&amp; <?php echo $esc($k->nama_wakil); ?></div>
-                                    <div class="cand-row-wil">📍 <?php echo $esc($k->wilayah); ?></div>
+                                    <div class="cand-row-wil"><?php echo $ic('pin', 'ic-sm'); ?> <?php echo $esc($k->wilayah); ?></div>
                                     <div class="cand-btns">
                                         <button type="button" class="btn ghost xs"
                                             data-no="0<?php echo $esc($k->no_urut); ?>"
@@ -489,20 +281,20 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                                             data-visi="<?php echo $esc($k->visi_misi ?? 'Visi & Misi belum diunggah oleh pasangan calon.'); ?>"
                                             onclick="openVisi(this)">Visi Misi</button>
 
-                                        <?php if (!$isEligible): ?>
-                                            <button type="button" class="btn xs" disabled>⛔ Tidak Sesuai</button>
+                                        <?php if ($isOutOfScope): ?>
+                                            <button type="button" class="btn xs" disabled><?php echo $ic('ban'); ?> Tidak Sesuai</button>
                                         <?php elseif (!$hasVoted && $sesiDibuka && $isVerified): ?>
                                             <button type="button" class="btn xs"
                                                 data-id="<?php echo $k->id; ?>"
                                                 data-no="0<?php echo $esc($k->no_urut); ?>"
                                                 data-nama="<?php echo $esc($k->nama_ketua); ?> &amp; <?php echo $esc($k->nama_wakil); ?>"
-                                                onclick="openVoteModal(this)">✨ Coblos</button>
+                                                onclick="openVoteModal(this)">Coblos</button>
                                         <?php elseif ($hasVoted && $userVote?->kandidat_id === $k->id): ?>
-                                            <button type="button" class="btn xs" disabled style="background:#16a34a; color:#fff;">✓ Pilihan Anda</button>
+                                            <button type="button" class="btn xs picked" disabled><?php echo $ic('check'); ?> Pilihan Anda</button>
                                         <?php elseif ($hasVoted): ?>
                                             <button type="button" class="btn xs" disabled>Sudah Memilih</button>
                                         <?php elseif (!$isVerified): ?>
-                                            <button type="button" class="btn xs" disabled>⏳ Verifikasi</button>
+                                            <button type="button" class="btn xs" disabled><?php echo $ic('clock'); ?> Verifikasi</button>
                                         <?php else: ?>
                                             <button type="button" class="btn xs" disabled>Sesi Nonaktif</button>
                                         <?php endif; ?>
@@ -520,10 +312,10 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                     <div class="ring" style="--p: <?php echo $partisipasi; ?>;"><span><?php echo $pct($partisipasi); ?>%</span></div>
                     <div style="flex:1;">
                         <div class="stat-label">Total Suara Masuk</div>
-                        <div style="font-size:20px; font-weight:800; color: var(--green-dark);">
-                            <?php echo $fmt($vote_count); ?> <span style="font-size:13px; color: var(--muted); font-weight:600;">/ <?php echo $fmt($dpt_count); ?> pemilih</span>
+                        <div class="total-num">
+                            <?php echo $fmt($vote_count); ?> <small>/ <?php echo $fmt($dpt_count); ?> pemilih</small>
                         </div>
-                        <button type="button" class="link-btn" style="padding:0;" onclick="switchTab('hasil')">Lihat hasil suara →</button>
+                        <button type="button" class="link-btn" onclick="switchTab('hasil')">Lihat hasil suara &rarr;</button>
                     </div>
                 </div>
             </section>
@@ -533,7 +325,7 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                 <div class="section-head"><h2 class="section-title">Tata Cara Memilih</h2></div>
                 <div class="card steps">
                     <div class="step"><div class="step-no">1</div><div><b>Lihat Pasangan Calon</b><p>Pelajari visi &amp; misi setiap paslon di halaman Beranda.</p></div></div>
-                    <div class="step"><div class="step-no">2</div><div><b>Tentukan Pilihan</b><p>Tekan "Coblos Paslon" lalu konfirmasi pada dialog keamanan.</p></div></div>
+                    <div class="step"><div class="step-no">2</div><div><b>Tentukan Pilihan</b><p>Tekan "Coblos" lalu konfirmasi pada dialog keamanan.</p></div></div>
                     <div class="step"><div class="step-no">3</div><div><b>Simpan Bukti</b><p>Resit bukti voting digital terbit otomatis setelah memilih.</p></div></div>
                 </div>
             </section>
@@ -545,39 +337,39 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
                 <?php if ($hasVoted && $userVote): ?>
                     <div class="ticket">
                         <div class="ticket-head">
-                            <div style="font-size:30px;">🏛️</div>
+                            <div class="ticket-seal"><?php echo $ic('landmark', 'ic-lg'); ?></div>
                             <div class="ticket-title">Kelurahan Parit Mayor</div>
-                            <div class="section-sub">Kecamatan Pontianak Timur • Kota Pontianak</div>
-                            <div style="font-size:11px; font-weight:700; color: var(--green); margin-top:6px;">BUKTI KEABSAHAN HAK PILIH (DIGITAL VOTE RECEIPT)</div>
+                            <div class="section-sub">Kecamatan Pontianak Timur &bull; Kota Pontianak</div>
+                            <div class="ticket-kicker">BUKTI KEABSAHAN HAK PILIH (DIGITAL VOTE RECEIPT)</div>
                         </div>
 
-                        <div class="ticket-row"><span>No. Referensi</span><span style="font-family:monospace;">E-VOTE-PM-<?php echo strtoupper(substr(md5($userVote->id . $currentUser->id), 0, 8)); ?></span></div>
+                        <div class="ticket-row"><span>No. Referensi</span><span class="mono">E-VOTE-PM-<?php echo strtoupper(substr(md5($userVote->id . $currentUser->id), 0, 8)); ?></span></div>
                         <div class="ticket-row"><span>Nama Pemilih</span><span><?php echo $esc($currentUser->name); ?></span></div>
                         <div class="ticket-row"><span>NIK Warga</span><span><?php echo $esc(\App\Models\User::maskNik($currentUser->nik)); ?></span></div>
                         <div class="ticket-row"><span>Wilayah DPT</span><span><?php echo $esc($currentUser->wilayah); ?></span></div>
                         <div class="ticket-row"><span>Waktu Pencoblosan</span><span><?php echo $userVote->created_at ? $userVote->created_at->format('d M Y, H:i') . ' WIB' : 'Hari ini'; ?></span></div>
-                        <div class="ticket-row" style="border-bottom:none;"><span>Status</span><span class="c-green">SAH &amp; TERENKRIPSI ✓</span></div>
+                        <div class="ticket-row"><span>Status</span><span class="c-green inline-ic">SAH &amp; TERENKRIPSI <?php echo $ic('check', 'ic-sm'); ?></span></div>
 
                         <div class="qr">[ QR VERIFIKASI RESMI ]<br>E-VOTING PARIT MAYOR</div>
-                        <p class="section-sub" style="text-align:center;">Pilihan Anda tersimpan rahasia &amp; aman sesuai asas LUBER JURDIL.</p>
+                        <p class="section-sub center-note">Pilihan Anda tersimpan rahasia &amp; aman sesuai asas LUBER JURDIL.</p>
 
-                        <div class="no-print" style="margin-top:16px;">
-                            <button type="button" class="btn dark" onclick="window.print()">🖨️ Cetak / Simpan Bukti</button>
+                        <div class="no-print mt-btn">
+                            <button type="button" class="btn dark" onclick="window.print()"><?php echo $ic('printer'); ?> Cetak / Simpan Bukti</button>
                         </div>
                     </div>
                 <?php else: ?>
                     <div class="card empty">
-                        <div class="big">📋</div>
+                        <div class="big"><?php echo $ic('file', 'ic-lg'); ?></div>
                         <h3>Bukti Voting Belum Tersedia</h3>
                         <p>Resit digital terbit otomatis setelah Anda memberikan suara di Bilik Voting.</p>
                         <button type="button" class="btn" onclick="switchTab('beranda'); setTimeout(goVote, 150);">Ke Halaman Pemilihan</button>
                     </div>
                 <?php endif; ?>
 
-                <form method="POST" action="<?php echo route('logout'); ?>" class="no-print" style="margin-top:16px;"
+                <form method="POST" action="<?php echo route('logout'); ?>" class="no-print mt-btn"
                       onsubmit="return confirm('Yakin ingin keluar dari akun? Pastikan Anda sudah menyelesaikan pilihan Anda.');">
                     <?php echo csrf_field(); ?>
-                    <button type="submit" class="btn ghost" style="width:100%;">Keluar dari Akun</button>
+                    <button type="submit" class="btn ghost">Keluar dari Akun</button>
                 </form>
             </section>
         </div>
@@ -585,26 +377,116 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
         <!-- ================= TAB: HASIL ================= -->
         <div id="tab-hasil" class="tab-content" style="display: <?php echo $activeTab === 'hasil' ? 'block' : 'none'; ?>;">
             <section class="section lift">
-                <div class="card" style="margin-bottom:14px; background: linear-gradient(135deg, #f1faf3, #fffbe6);">
+                <div class="card quick-card">
                     <div class="ring-row">
-                        <div class="ring" style="--p: <?php echo $partisipasi; ?>;"><span><?php echo $pct($partisipasi); ?>%</span></div>
+                        <div class="ring" id="ring-partisipasi" style="--p: <?php echo $partisipasi; ?>;"><span id="val-persen"><?php echo $pct($partisipasi); ?>%</span></div>
                         <div>
-                            <div class="stat-label">Real-Time Quick Count</div>
-                            <div style="font-size:20px; font-weight:800; color: var(--green-dark);"><?php echo $fmt($vote_count); ?> / <?php echo $fmt($dpt_count); ?></div>
-                            <div class="stat-desc">Suara masuk dari total DPT</div>
+                            <div class="stat-label">
+                                Real-Time Quick Count
+                                <span id="live-dot" class="live-dot"></span>
+                            </div>
+                            <div class="total-num">
+                                <span id="val-suara-masuk"><?php echo $fmt($vote_count); ?></span> / <span id="val-dpt"><?php echo $fmt($dpt_count); ?></span>
+                            </div>
+                            <div class="stat-desc">Suara masuk dari total DPT &bull; <span id="val-updated">memuat…</span></div>
                         </div>
                     </div>
                 </div>
 
                 <?php foreach ($perolehan as $p): ?>
-                    <div class="card result">
+                    <div class="card result" data-kandidat-id="<?php echo (int) $p['id']; ?>">
                         <div class="result-head">
                             <div class="result-name">0<?php echo $esc($p['no_urut']); ?>. <?php echo $esc($p['ketua']); ?> &amp; <?php echo $esc($p['wakil']); ?></div>
-                            <div class="result-score"><?php echo $fmt($p['suara']); ?> (<?php echo $pct($p['pct']); ?>%)</div>
+                            <div class="result-score" data-score><?php echo $fmt($p['suara']); ?> (<?php echo $pct($p['pct']); ?>%)</div>
                         </div>
-                        <div class="bar-bg"><div class="bar" style="width: <?php echo $p['pct']; ?>%;"></div></div>
+                        <div class="bar-bg"><div class="bar" data-bar style="width: <?php echo $p['pct']; ?>%;"></div></div>
                     </div>
                 <?php endforeach; ?>
+
+                <!-- Rekapitulasi Suara per RT/RW (Real-Time) -->
+                <?php $perRt = $per_rt ?? []; ?>
+                <div class="card mt-16" id="card-per-rt">
+                    <div class="card-title"><?php echo $ic('pin'); ?> Rekapitulasi Suara per RT / RW</div>
+                    <p class="stat-desc" style="margin:0 0 14px;">Jumlah DPT dan suara masuk di setiap wilayah RT/RW, diperbarui otomatis.</p>
+
+                    <?php if (empty($perRt)): ?>
+                        <p class="stat-desc" style="margin:0;">Belum ada data wilayah pemilih.</p>
+                    <?php else: ?>
+                        <div class="table-wrap">
+                            <table id="tabel-per-rt">
+                                <thead>
+                                    <tr>
+                                        <th>Wilayah</th>
+                                        <th class="num">DPT</th>
+                                        <th class="num">Suara Masuk</th>
+                                        <th class="num">Partisipasi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-per-rt">
+                                    <?php foreach ($perRt as $row): ?>
+                                        <tr>
+                                            <td class="wil"><?php echo $esc($row['wilayah_label']); ?></td>
+                                            <td class="num"><?php echo $fmt($row['dpt']); ?></td>
+                                            <td class="strong"><?php echo $fmt($row['suara_masuk']); ?></td>
+                                            <td class="num"><?php echo $pct($row['turnout_percentage']); ?>%</td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <?php if (!empty($pemenangPerRt)): ?>
+                    <div class="card mt-16">
+                        <div class="card-title"><?php echo $ic('trophy'); ?> Pemenang Resmi per Wilayah</div>
+                        <p class="stat-desc" style="margin:0 0 14px;">Daftar pemenang dari setiap sesi pemilihan (RT/RW) yang telah selesai.</p>
+
+                        <div class="winners-grid">
+                            <?php foreach ($pemenangPerRt as $w): ?>
+                                <div class="winner-card">
+                                    <?php if (!empty($w['imbang'])): ?>
+                                        <div class="winner-crown" aria-hidden="true"><?php echo $ic('scale', 'ic-md'); ?></div>
+                                    <?php elseif (empty($w['pemenang_id'])): ?>
+                                        <div class="winner-crown" aria-hidden="true"><?php echo $ic('clock', 'ic-md'); ?></div>
+                                    <?php else: ?>
+                                        <div class="winner-crown" aria-hidden="true"><?php echo $ic('trophy', 'ic-md'); ?></div>
+                                    <?php endif; ?>
+
+                                    <div class="winner-wil"><?php echo $esc($w['wilayah_label']); ?></div>
+
+                                    <?php if (!empty($w['imbang'])): ?>
+                                        <div class="winner-main">
+                                            <div class="winner-tie">Hasil Imbang</div>
+                                            <div class="winner-meta">Total <?php echo $fmt($w['total_suara']); ?> suara</div>
+                                        </div>
+                                    <?php elseif (empty($w['pemenang_id'])): ?>
+                                        <div class="winner-main">
+                                            <div class="winner-none">Belum ada suara masuk</div>
+                                            <div class="winner-meta">Total <?php echo $fmt($w['total_suara']); ?> suara</div>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="winner-main">
+                                            <div class="winner-photo">
+                                                <?php if (!empty($w['pemenang_foto'])): ?>
+                                                    <img src="<?php echo $esc($w['pemenang_foto']); ?>" alt="Foto Pemenang <?php echo $esc($w['pemenang_no_urut']); ?>" loading="lazy">
+                                                <?php else: ?>
+                                                    <?php echo $ic('user', 'ic-xl'); ?>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="winner-no">0<?php echo $esc($w['pemenang_no_urut']); ?></div>
+                                            <div class="winner-info">
+                                                <div class="winner-label">Pemenang</div>
+                                                <div class="winner-name"><?php echo $esc($w['pemenang_nama']); ?></div>
+                                            </div>
+                                            <div class="winner-meta">Menang dengan <?php echo $fmt($w['pemenang_suara']); ?> dari <?php echo $fmt($w['total_suara']); ?> suara</div>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </section>
         </div>
     </main>
@@ -640,11 +522,11 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
 <!-- ================= MODAL KONFIRMASI ================= -->
 <div id="voteModal" class="overlay center" onclick="closeOverlay('voteModal')">
     <div class="dialog" onclick="event.stopPropagation()">
-        <div class="dialog-ic">🗳️</div>
+        <div class="dialog-ic"><?php echo $ic('vote', 'ic-lg'); ?></div>
         <h3>Konfirmasi Coblos Kandidat</h3>
         <p>
-            Yakin memberikan suara untuk <strong id="modalCandName" style="color: var(--green-dark);"></strong>?<br><br>
-            <span style="color:#dc2626; font-weight:700; font-size:12px;">⚠️ Pilihan bersifat FINAL dan tidak dapat diubah setelah dikonfirmasi.</span>
+            Yakin memberikan suara untuk <strong id="modalCandName" class="cand-name-strong"></strong>?<br>
+            <span class="final-warn"><?php echo $ic('alert', 'ic-sm'); ?> Pilihan bersifat FINAL dan tidak dapat diubah setelah dikonfirmasi.</span>
         </p>
         <form id="voteForm" method="POST" action="<?php echo route('warga.vote'); ?>">
             <?php echo csrf_field(); ?>
@@ -690,6 +572,94 @@ $sesiDibuka = ($sesi['status'] ?? '') === 'dibuka';
     function closeOverlay(id) {
         document.getElementById(id).classList.remove('open');
     }
+
+    // ===== Real-Time Quick Count (halaman warga, tab Hasil) =====
+    (function () {
+        const ENDPOINT = '<?php echo e(route('warga.hasil-data')); ?>';
+        const INTERVAL_MS = 5000; // refresh tiap 5 detik
+
+        const fmtInt = (n) => (n ?? 0).toLocaleString('id-ID');
+        const pctFmt = (n) => {
+            const v = Number(n ?? 0);
+            return v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        };
+
+        function updateSummary(data) {
+            const s = data.summary || {};
+            const elDpt = document.getElementById('val-dpt');
+            const elSuara = document.getElementById('val-suara-masuk');
+            const elPersen = document.getElementById('val-persen');
+            const elRing = document.getElementById('ring-partisipasi');
+            const elUpdated = document.getElementById('val-updated');
+
+            if (elDpt) elDpt.textContent = fmtInt(s.total_dpt);
+            if (elSuara) elSuara.textContent = fmtInt(s.total_suara_masuk);
+            if (elPersen) elPersen.textContent = pctFmt(s.turnout_percentage) + '%';
+            if (elRing) elRing.style.setProperty('--p', s.turnout_percentage ?? 0);
+            if (elUpdated) {
+                const t = data.server_time ? new Date(data.server_time) : new Date();
+                elUpdated.textContent = 'diperbarui ' + t.toLocaleTimeString('id-ID');
+            }
+        }
+
+        function updatePerolehan(list) {
+            (list || []).forEach((p) => {
+                const card = document.querySelector('.card.result[data-kandidat-id="' + p.id + '"]');
+                if (!card) return;
+                const score = card.querySelector('[data-score]');
+                const bar = card.querySelector('[data-bar]');
+                if (score) score.textContent = fmtInt(p.suara) + ' (' + pctFmt(p.pct) + '%)';
+                if (bar) bar.style.width = (p.pct ?? 0) + '%';
+            });
+        }
+
+        function updatePerRt(rows) {
+            const tbody = document.getElementById('tbody-per-rt');
+            if (!tbody) return;
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="color: var(--muted);">Belum ada data wilayah pemilih.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map((r) => `
+                <tr>
+                    <td class="wil">${r.wilayah_label}</td>
+                    <td class="num">${fmtInt(r.dpt)}</td>
+                    <td class="strong">${fmtInt(r.suara_masuk)}</td>
+                    <td class="num">${pctFmt(r.turnout_percentage)}%</td>
+                </tr>
+            `).join('');
+        }
+
+        async function refresh() {
+            try {
+                const res = await fetch(ENDPOINT, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                updateSummary(data);
+                updatePerolehan(data.perolehan);
+                updatePerRt(data.per_rt);
+            } catch (e) {
+                // Gagal fetch (mis. sesi habis) — biarkan angka terakhir tetap tampil.
+            }
+        }
+
+        let timer = null;
+        function start() { if (!timer) { refresh(); timer = setInterval(refresh, INTERVAL_MS); } }
+        function stop() { if (timer) { clearInterval(timer); timer = null; } }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stop(); else start();
+        });
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', start);
+        } else {
+            start();
+        }
+    })();
 </script>
 </body>
 </html>

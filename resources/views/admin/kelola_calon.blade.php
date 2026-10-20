@@ -139,6 +139,10 @@ $kandidatFields = function (string $p, bool $isAdd) use ($svg, $nextNo) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kelola Pasangan Calon - E-Voting Kelurahan Parit Mayor</title>
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <style>
         :root {
             --green: #1a5c3a; --green-dark: #11422a; --green-soft: #eaf4ed;
@@ -277,17 +281,21 @@ $kandidatFields = function (string $p, bool $isAdd) use ($svg, $nextNo) {
         .row-actions { display: inline-flex; gap: 6px; }
 
         /* Modal (bisa di-scroll) */
-        .modal-backdrop { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(15,32,24,.55); }
+        .modal-backdrop { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(15,32,24,.6); backdrop-filter: blur(2px); overflow-y: auto; }
         .modal-backdrop.is-open { display: flex; }
-        .modal { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: #fff; border-radius: 16px; border-top: 5px solid var(--yellow); overflow: hidden; }
+        .modal { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: #fff; border-radius: 16px; border-top: 5px solid var(--yellow); box-shadow: 0 20px 40px rgba(0,0,0,.25); overflow: hidden; margin: auto; }
         .modal.is-wide { max-width: 620px; }
-        .modal > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+        .modal > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0; }
         .modal-head, .modal-foot { display: flex; align-items: center; flex: none; padding: 16px 24px; }
         .modal-head { justify-content: space-between; border-bottom: 1px solid var(--border); }
         .modal-head h3 { margin: 0; font-size: 17px; }
         .modal-close { display: grid; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
         .modal-close:hover { background: var(--yellow-soft); }
-        .modal-body { flex: 1 1 auto; min-height: 0; padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .modal-body { flex: 1 1 auto; min-height: 0; max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .modal-body::-webkit-scrollbar { width: 6px; }
+        .modal-body::-webkit-scrollbar-track { background: #f1f5f2; border-radius: 8px; }
+        .modal-body::-webkit-scrollbar-thumb { background: #c2cfc5; border-radius: 8px; }
+        .modal-body::-webkit-scrollbar-thumb:hover { background: #8b9d90; }
         .modal-foot { justify-content: flex-end; gap: 10px; background: #fafcfa; border-top: 1px solid var(--border); }
 
         .field { margin-bottom: 16px; }

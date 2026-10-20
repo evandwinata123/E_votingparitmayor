@@ -7,16 +7,29 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'nik', 'no_kk', 'email', 'password', 'role', 'rt', 'rw', 'alamat', 'verified_at', 'last_active_at'])]
+#[Fillable(['name', 'nik', 'no_kk', 'email', 'password', 'role', 'rt', 'rw', 'alamat', 'foto', 'no_hp', 'verified_at', 'last_active_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * URL foto profil (fallback ke avatar inisial bila belum ada foto).
+     */
+    public function getFotoUrlAttribute(): ?string
+    {
+        if (! empty($this->foto) && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->foto)) {
+            return \Illuminate\Support\Facades\Storage::url($this->foto);
+        }
+
+        return null;
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -41,6 +54,16 @@ class User extends Authenticatable
     public function vote(): HasOne
     {
         return $this->hasOne(Vote::class);
+    }
+
+    /**
+     * Get all votes cast by this user across sessions.
+     *
+     * @return HasMany<Vote, $this>
+     */
+    public function votes(): HasMany
+    {
+        return $this->hasMany(Vote::class);
     }
 
     /**
@@ -105,5 +128,17 @@ class User extends Authenticatable
     public function hasVoted(): bool
     {
         return $this->relationLoaded('vote') ? $this->vote !== null : $this->vote()->exists();
+    }
+
+    /**
+     * Check if the resident has already cast their vote in a specific session.
+     */
+    public function hasVotedInSession(?int $sesiId): bool
+    {
+        if ($sesiId === null) {
+            return $this->hasVoted();
+        }
+
+        return $this->votes()->where('sesi_pemilihan_id', $sesiId)->exists();
     }
 }

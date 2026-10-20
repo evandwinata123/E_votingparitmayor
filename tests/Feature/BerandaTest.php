@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Kandidat;
 use App\Models\Setting;
+use App\Models\SesiPemilihan;
 use App\Models\User;
 use App\Models\Vote;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -272,5 +273,82 @@ class BerandaTest extends TestCase
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'login',
         ]);
+    }
+
+    /**
+     * Endpoint stats menyertakan ringkasan multi-sesi untuk banner beranda.
+     */
+    public function test_stats_endpoint_includes_multi_session_summary(): void
+    {
+        $this->createVotingContext();
+
+        // Dua sesi: satu sedang aktif untuk RT 02/RW 04, satu masih terjadwal.
+        SesiPemilihan::factory()->dibuka()->untukWilayah('02', '04')->create();
+        SesiPemilihan::factory()->untukWilayah('03', '04')->create();
+
+        $this->actingAs($this->admin())
+            ->getJson('/admin/dashboard/stats')
+            ->assertOk()
+            ->assertJsonStructure([
+                'sesi_ringkasan' => ['total', 'aktif', 'terjadwal', 'ditutup', 'selesai', 'sesi_aktif'],
+            ])
+            ->assertJsonPath('sesi_ringkasan.total', 2)
+            ->assertJsonPath('sesi_ringkasan.aktif', 1)
+            ->assertJsonPath('sesi_ringkasan.terjadwal', 1);
+    }
+
+    /**
+     * Banner beranda menampilkan ringkasan multi-sesi (bukan lagi switch status
+     * global) dan menautkan ke halaman Kelola Pemilihan saat ada sesi.
+     */
+    public function test_beranda_banner_shows_multi_session_summary_instead_of_global_switch(): void
+    {
+        $this->createVotingContext();
+        SesiPemilihan::factory()->dibuka()->untukWilayah('02', '04')->create();
+
+        $this->actingAs($this->admin())
+            ->get('/admin/dashboard')
+            ->assertOk()
+            // Ringkasan multi-sesi tampil.
+            ->assertSee('br-sesi-summary', false)
+            ->assertSee('Kelola Sesi &amp; Jadwal', false)
+            ->assertSee(route('admin.kelola-pemilihan'), false)
+            // Form switch status global sudah tidak ada lagi di banner.
+            ->assertDontSee('br-sesi-form', false);
+    }
+
+    /**
+     * Bila belum ada sesi, banner tetap aman (fallback global) tanpa ringkasan.
+     */
+    public function test_beranda_banner_falls_back_when_no_session_exists(): void
+    {
+        $this->actingAs($this->admin())
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertDontSee('br-sesi-summary', false)
+            ->assertSee('Kelola Sesi &amp; Jadwal', false);
+    }
+
+    /**
+     * Panel Kendali Cepat: stats memuat daftar sesi_kendali (untuk render
+     * panel per sesi) dan halaman menyediakan wadahnya.
+     */
+    public function test_stats_endpoint_includes_sesi_kendali_for_quick_panel(): void
+    {
+        SesiPemilihan::factory()->dibuka()->untukWilayah('02', '04')->create();
+
+        $this->actingAs($this->admin())
+            ->getJson('/admin/dashboard/stats')
+            ->assertOk()
+            ->assertJsonStructure([
+                'sesi_kendali' => [['id', 'nama', 'wilayah', 'status', 'start_at_iso', 'end_at_iso']],
+            ])
+            ->assertJsonPath('sesi_kendali.0.status', 'dibuka');
+
+        $this->actingAs($this->admin())
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('br-hero', false)
+            ->assertSee('Kendali sesi pemilihan', false);
     }
 }

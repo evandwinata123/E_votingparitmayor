@@ -6,7 +6,10 @@
         <title>E-Voting - Kelurahan ParitMayor</title>
 
         <!-- Google Fonts: Plus Jakarta Sans -->
-         <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/logoparma.png') }}">
+        <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+        <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+        <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+        <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -161,7 +164,7 @@
 
                     <!-- Subtitle -->
                     <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto lg:mx-0 font-medium">
-                        Salurkan hak suara Anda secara aman melalui sistem e-voting berbasis NIK terverifikasi. Cepat, akurat, dan dapat diakses langsung dari mana saja.
+                        Salurkan hak suara Anda secara aman melalui sistem E-voting berbasis NIK terverifikasi. Cepat, akurat, dan dapat diakses langsung dari mana saja.
                     </p>
 
                     <!-- CTA Buttons -->
@@ -401,12 +404,10 @@
                 <!-- Copyright Bar -->
                 <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60">
                     <p>&copy; {{ date('Y') }} Kantor Kelurahan Parit Mayor. Hak Cipta Dilindungi.</p>
-                    <div class="flex items-center gap-3">
-                        <span class="px-2.5 py-1 rounded bg-gold-400/15 text-gold-300 font-mono text-[11px]">
-                            v{{ app()->version() }}
+                    
                         </span>
-                        <span>Sistem E-Voting Terverifikasi</span>
-                    </div>
+                        <span>&copy; {{ date('Y') }} Mahasiswa Bina Sarana Informatika</span>
+                    
                 </div>
             </div>
             <div class="tricolor-bar mt-8 -mb-8"></div>

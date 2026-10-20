@@ -61,6 +61,7 @@ class AuthenticationTest extends TestCase
 
     /**
      * Wrong credentials should redirect back with an error.
+     * Mendukung field lama `nik` maupun field baru `login`.
      */
     public function test_login_with_invalid_credentials_redirects_back_with_errors(): void
     {
@@ -70,8 +71,11 @@ class AuthenticationTest extends TestCase
             'role' => 'admin',
         ]);
 
+        $this->post('/login', ['login' => '6171010101010003', 'password' => 'wrong-password'])
+            ->assertRedirectBackWithErrors(['login']);
+
         $this->post('/login', ['nik' => '6171010101010003', 'password' => 'wrong-password'])
-            ->assertRedirectBackWithErrors(['nik']);
+            ->assertRedirectBackWithErrors(['login']);
     }
 
     /**
@@ -79,8 +83,65 @@ class AuthenticationTest extends TestCase
      */
     public function test_login_with_missing_fields_redirects_back_with_validation_errors(): void
     {
-        $this->post('/login', ['nik' => '', 'password' => ''])
-            ->assertRedirectBackWithErrors(['nik', 'password']);
+        $this->post('/login', ['login' => '', 'password' => ''])
+            ->assertRedirectBackWithErrors(['login', 'password']);
+    }
+
+    /**
+     * Admin boleh login memakai Email.
+     */
+    public function test_admin_can_login_using_email(): void
+    {
+        User::factory()->create([
+            'name' => 'Admin Kelurahan',
+            'nik' => '6171010101010011',
+            'email' => 'adminku@paritmayor.test',
+            'password' => 'admin123',
+            'role' => 'admin',
+        ]);
+
+        $this->post('/login', ['login' => 'adminku@paritmayor.test', 'password' => 'admin123'])
+            ->assertRedirect('/admin/dashboard');
+
+        $this->assertAuthenticated();
+    }
+
+    /**
+     * Super Admin boleh login memakai Email (huruf besar ikut ditoleransi).
+     */
+    public function test_superadmin_can_login_using_email(): void
+    {
+        User::factory()->create([
+            'name' => 'Super Admin',
+            'nik' => '6171010101010012',
+            'email' => 'superadminku@paritmayor.test',
+            'password' => 'superadmin123',
+            'role' => 'superadmin',
+        ]);
+
+        $this->post('/login', ['login' => 'SuperAdminKu@ParitMayor.Test', 'password' => 'superadmin123'])
+            ->assertRedirect('/superadmin/dashboard');
+
+        $this->assertAuthenticated();
+    }
+
+    /**
+     * Warga tetap wajib memakai NIK — login Email ditolak khusus warga.
+     */
+    public function test_warga_cannot_login_using_email(): void
+    {
+        User::factory()->create([
+            'name' => 'Warga Test',
+            'nik' => '6171010101010013',
+            'email' => 'wargaku@paritmayor.test',
+            'password' => 'warga123',
+            'role' => 'warga',
+        ]);
+
+        $this->post('/login', ['login' => 'wargaku@paritmayor.test', 'password' => 'warga123'])
+            ->assertRedirectBackWithErrors(['login']);
+
+        $this->assertGuest();
     }
 
     /**
