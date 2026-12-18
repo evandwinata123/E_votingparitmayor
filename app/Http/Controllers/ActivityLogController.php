@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 
 /**
  * Halaman "Lihat Semua Aktivitas" + hapus massal log aktivitas.
- * Dipakai dari card Log Aktivitas di dashboard (admin & superadmin).
+ * Dipakai dari card Log Aktivitas di dashboard admin.
  */
 class ActivityLogController extends Controller
 {

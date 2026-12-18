@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Kandidat;
-use App\Models\Setting;
 use App\Models\SesiPemilihan;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vote;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,21 +68,6 @@ class BerandaTest extends TestCase
             ->assertSee('Log Aktivitas & Keamanan')
             ->assertSee('Aksi Cepat')
             ->assertSee('Cari NIK warga');
-    }
-
-    /**
-     * The super admin dashboard shares the same beranda layout.
-     */
-    public function test_superadmin_dashboard_renders_the_shared_beranda(): void
-    {
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
-
-        $this->actingAs($superadmin)
-            ->get('/superadmin/dashboard')
-            ->assertOk()
-            ->assertSee('Dashboard Super Admin')
-            ->assertSee('Total DPT')
-            ->assertSee('Verifikasi Pemilih Terbaru');
     }
 
     /**
@@ -237,7 +222,6 @@ class BerandaTest extends TestCase
     public function test_guests_are_redirected_from_beranda_endpoints(): void
     {
         $this->get('/admin/dashboard')->assertRedirect('/login');
-        $this->get('/superadmin/dashboard')->assertRedirect('/login');
         $this->get('/admin/dashboard/stats')->assertRedirect('/login');
         $this->get('/admin/dashboard/cek-nik?nik=6171011234567890')->assertRedirect('/login');
         $this->post('/admin/dashboard/sesi', ['status' => 'dibuka'])->assertRedirect('/login');

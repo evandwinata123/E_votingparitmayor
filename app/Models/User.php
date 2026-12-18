@@ -6,16 +6,24 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
-#[Fillable(['name', 'nik', 'no_kk', 'email', 'password', 'role', 'rt', 'rw', 'alamat', 'foto', 'no_hp', 'verified_at', 'last_active_at'])]
+#[Fillable(['name', 'nik', 'no_kk', 'email', 'password', 'role', 'rt', 'rw', 'alamat', 'foto', 'no_hp', 'verified_at', 'last_active_at', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin', 'status_warga', 'status_verifikasi', 'catatan_verifikasi', 'kelurahan'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
+    public const VERIFICATION_PENDING = 'menunggu_verifikasi';
+
+    public const VERIFICATION_VERIFIED = 'terverifikasi';
+
+    public const VERIFICATION_NEEDS_REVISION = 'perlu_diperbaiki';
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
@@ -24,8 +32,8 @@ class User extends Authenticatable
      */
     public function getFotoUrlAttribute(): ?string
     {
-        if (! empty($this->foto) && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->foto)) {
-            return \Illuminate\Support\Facades\Storage::url($this->foto);
+        if (! empty($this->foto) && Storage::disk('public')->exists($this->foto)) {
+            return Storage::url($this->foto);
         }
 
         return null;
@@ -43,7 +51,76 @@ class User extends Authenticatable
             'password' => 'hashed',
             'verified_at' => 'datetime',
             'last_active_at' => 'datetime',
+            'tanggal_lahir' => 'date',
         ];
+    }
+
+    /**
+     * Restrict a query to warga in the given panitia's RT and RW.
+     */
+    public function scopeForAssignedArea(Builder $query, User $panitia): Builder
+    {
+        if ($panitia->role !== 'panitia' || blank($panitia->rt) || blank($panitia->rw)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query
+            ->where('role', 'warga')
+            ->whereIn('rt', self::areaCodeVariants($panitia->rt))
+            ->whereIn('rw', self::areaCodeVariants($panitia->rw));
+    }
+
+    /**
+     * Restrict a query to warga whose NIK, No. KK, name, and address are complete.
+     */
+    public function scopeRegistrationComplete(Builder $query): Builder
+    {
+        foreach (['nik', 'no_kk', 'name', 'alamat'] as $column) {
+            $query->whereNotNull($column)->where($column, '<>', '');
+        }
+
+        return $query;
+    }
+
+    /**
+     * Restrict a query to warga missing at least one required registration field.
+     */
+    public function scopeRegistrationIncomplete(Builder $query): Builder
+    {
+        return $query->where(function (Builder $incomplete): void {
+            foreach (['nik', 'no_kk', 'name', 'alamat'] as $column) {
+                $incomplete->orWhereNull($column)->orWhere($column, '');
+            }
+        });
+    }
+
+    /**
+     * Whether the required registration fields are complete.
+     */
+    public function getIsDataCompleteAttribute(): bool
+    {
+        return filled($this->nik)
+            && filled($this->no_kk)
+            && filled($this->name)
+            && filled($this->alamat);
+    }
+
+    /**
+     * Return equivalent one-, two-, and three-digit area codes for legacy data.
+     *
+     * @return array<int, string>
+     */
+    private static function areaCodeVariants(string $value): array
+    {
+        $unpad = ltrim($value, '0');
+        $unpad = $unpad === '' ? '0' : $unpad;
+
+        return array_values(array_unique([
+            $value,
+            $unpad,
+            str_pad($unpad, 2, '0', STR_PAD_LEFT),
+            str_pad($unpad, 3, '0', STR_PAD_LEFT),
+        ]));
     }
 
     /**

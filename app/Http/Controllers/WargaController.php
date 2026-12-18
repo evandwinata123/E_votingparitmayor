@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class WargaController extends Controller
 {
     /**
-     * Pastikan target adalah akun warga (DPT), bukan admin/superadmin.
+     * Pastikan target adalah akun warga (DPT), bukan admin.
      * Mencegah IDOR: /admin/kelola-warga/{id} ditebak ke ID milik admin.
      */
     private function ensureWarga(User $user): void

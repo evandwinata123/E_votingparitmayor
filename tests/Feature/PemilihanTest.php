@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Kandidat;
+use App\Models\SesiPemilihan;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
@@ -16,11 +17,6 @@ class PemilihanTest extends TestCase
     private function admin(): User
     {
         return User::factory()->create(['role' => 'admin']);
-    }
-
-    private function superAdmin(): User
-    {
-        return User::factory()->create(['role' => 'superadmin']);
     }
 
     private function warga(): User
@@ -40,7 +36,7 @@ class PemilihanTest extends TestCase
         $response->assertRedirect('/warga/dashboard');
     }
 
-    public function test_admin_and_superadmin_can_view_kelola_pemilihan_page(): void
+    public function test_admin_can_view_kelola_pemilihan_page(): void
     {
         $k1 = Kandidat::factory()->create(['no_urut' => 1]);
 
@@ -50,8 +46,16 @@ class PemilihanTest extends TestCase
             ->assertSee('Total Sesi Wilayah')
             ->assertSee('Buat Jadwal Sesi');
 
-        $superResponse = $this->actingAs($this->superAdmin())->get('/admin/kelola-pemilihan');
-        $superResponse->assertOk()->assertSee('Jadwal Sesi Pemilihan per Wilayah');
+    }
+
+    public function test_session_scope_selector_does_not_offer_rt_only_mode(): void
+    {
+        $response = $this->actingAs($this->admin())->get('/admin/kelola-pemilihan');
+
+        $response->assertSee('Pemilihan Ketua RT')
+            ->assertSee('Khusus RW')
+            ->assertSee('Pemilihan Kelurahan')
+            ->assertDontSee('Khusus RT');
     }
 
     public function test_admin_can_update_election_schedule(): void
@@ -215,7 +219,7 @@ class PemilihanTest extends TestCase
 
     public function test_admin_can_finish_a_session(): void
     {
-        $sesi = \App\Models\SesiPemilihan::factory()->create([
+        $sesi = SesiPemilihan::factory()->create([
             'nama' => 'Ketua RT 01 / RW 02',
             'rt' => '01',
             'rw' => '02',
@@ -236,7 +240,7 @@ class PemilihanTest extends TestCase
 
     public function test_finishing_already_finished_session_is_idempotent(): void
     {
-        $sesi = \App\Models\SesiPemilihan::factory()->create([
+        $sesi = SesiPemilihan::factory()->create([
             'status' => 'selesai',
         ]);
 
@@ -250,7 +254,7 @@ class PemilihanTest extends TestCase
 
     public function test_warga_cannot_finish_a_session(): void
     {
-        $sesi = \App\Models\SesiPemilihan::factory()->create([
+        $sesi = SesiPemilihan::factory()->create([
             'status' => 'dibuka',
         ]);
 
@@ -264,7 +268,7 @@ class PemilihanTest extends TestCase
     public function test_session_control_actions_are_visible_in_recent_logs(): void
     {
         $admin = $this->admin();
-        $sesi = \App\Models\SesiPemilihan::factory()->create([
+        $sesi = SesiPemilihan::factory()->create([
             'nama' => 'Sesi Uji Coba RT 01',
             'rt' => '01',
             'rw' => '02',
@@ -305,7 +309,7 @@ class PemilihanTest extends TestCase
     public function test_admin_can_clear_session_control_logs(): void
     {
         $admin = $this->admin();
-        $sesi = \App\Models\SesiPemilihan::factory()->create([
+        $sesi = SesiPemilihan::factory()->create([
             'nama' => 'Sesi Hapus Log',
             'status' => 'dibuka',
         ]);

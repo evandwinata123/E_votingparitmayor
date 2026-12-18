@@ -25,23 +25,11 @@ class ProfileTest extends TestCase
             ->assertSee('Ganti Password', false);
     }
 
-    public function test_superadmin_can_view_their_profile_page(): void
-    {
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
-
-        $this->actingAs($superadmin)
-            ->get('/superadmin/profile')
-            ->assertOk()
-            ->assertSee('Profil Saya', false)
-            ->assertSee('Ganti Password', false);
-    }
-
-    public function test_warga_cannot_reach_admin_or_superadmin_profile(): void
+    public function test_warga_cannot_reach_admin_profile(): void
     {
         $warga = User::factory()->create(['role' => 'warga']);
 
         $this->actingAs($warga)->get('/admin/profile')->assertRedirect('/warga/dashboard');
-        $this->actingAs($warga)->get('/superadmin/profile')->assertRedirect('/warga/dashboard');
     }
 
     public function test_admin_can_update_name_phone_and_photo(): void
@@ -67,7 +55,7 @@ class ProfileTest extends TestCase
         $this->assertSame('adminbaru@paritmayor.test', $admin->email);
         $this->assertSame('0812-3456-7890', $admin->no_hp);
         $this->assertNotNull($admin->foto);
-        Storage::disk('public')->assertExists($admin->foto);
+        $this->assertTrue(Storage::disk('public')->exists($admin->foto));
     }
 
     public function test_profile_update_rejects_duplicate_email(): void

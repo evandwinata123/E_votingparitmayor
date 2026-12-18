@@ -22,30 +22,30 @@ class SidebarTest extends TestCase
             ->assertOk()
             ->assertSee('Menu Admin')
             ->assertSee('id="sb-collapse"', false)
-            ->assertSee('title="Perkecil sidebar"', false)
-            ->assertDontSee('Menu Super Admin');
+            ->assertSee('title="Perkecil sidebar"', false);
     }
 
     /**
-     * The super admin dashboard renders the super admin menu with the collapse toggle.
+     * The admin panitia page renders the shared sidebar with its menu active.
      */
-    public function test_superadmin_dashboard_renders_the_super_admin_sidebar_with_the_collapse_toggle(): void
+    public function test_admin_panitia_page_renders_the_admin_sidebar_with_panitia_menu_active(): void
     {
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
+        $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->actingAs($superadmin)
-            ->get('/superadmin/dashboard')
+        $this->actingAs($admin)
+            ->get(route('admin.panitia.index'))
             ->assertOk()
-            ->assertSee('Menu Super Admin')
-            ->assertSee('id="sb-collapse"', false)
-            ->assertSee('title="Perkecil sidebar"', false)
-            ->assertDontSee('Menu Admin');
+            ->assertSee('Menu Admin')
+            ->assertSee('href="'.route('admin.panitia.index').'"', false)
+            ->assertSee('data-label="Panitia RT"', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertSee('id="sb-hamburger"', false);
     }
 
     /**
      * The mobile hamburger button is rendered above the sticky page topbar.
      */
-    public function test_dashboard_renders_the_mobile_hamburger_button_above_the_topbar(): void
+    public function test_dashboard_renders_the_mobile_hamburger_button_and_sidebar_styles(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
@@ -54,7 +54,7 @@ class SidebarTest extends TestCase
             ->assertOk()
             ->assertSee('id="sb-hamburger"', false)
             ->assertSee('aria-controls="sb-sidebar"', false)
-            ->assertSee('z-index: 48;', false);
+            ->assertSee('css/sidebar.css', false);
     }
 
     /**
@@ -74,13 +74,5 @@ class SidebarTest extends TestCase
             ->assertSee('href="'.route('admin.hasil-voting').'"', false)
             ->assertSee('aria-current="page"', false)
             ->assertDontSee('admin/monitoring');
-
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
-
-        $this->actingAs($superadmin)
-            ->get('/superadmin/dashboard')
-            ->assertOk()
-            ->assertSee('title="Halaman belum tersedia"', false)
-            ->assertDontSee('superadmin/monitoring');
     }
 }

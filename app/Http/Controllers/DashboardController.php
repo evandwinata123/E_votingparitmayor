@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
 use App\Models\ActivityLog;
 use App\Models\Kandidat;
-use App\Models\Setting;
 use App\Models\SesiPemilihan;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vote;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,14 +18,6 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    /**
-     * Display the super admin dashboard.
-     */
-    public function superAdmin(): mixed
-    {
-        return view('superadmin.dashboard', ['stats' => $this->berandaStats()]);
-    }
-
     /**
      * Display the admin dashboard.
      */
@@ -397,7 +390,7 @@ class DashboardController extends Controller
      * ditimpa oleh filter wilayah.
      */
     private function applyKandidatWilayahFilter(
-        \Illuminate\Database\Eloquent\Builder $query,
+        Builder $query,
         string $userRt,
         string $userRw,
         array $explicitKandidatIds = []
@@ -580,6 +573,7 @@ class DashboardController extends Controller
         // Jika cakupan pemilihan adalah RT tertentu saja
         if ($targetScope === 'rt') {
             $targetRt = $normalize(Setting::getValue('voting_target_rt', ''));
+
             return $targetRt !== '' && $userRt === $targetRt;
         }
 
@@ -588,6 +582,7 @@ class DashboardController extends Controller
             $targetRw = str_starts_with($targetScope, 'rw_')
                 ? $normalize(substr($targetScope, 3))
                 : $normalize(Setting::getValue('voting_target_rw', ''));
+
             return $targetRw !== '' && $userRw === $targetRw;
         }
 
@@ -620,10 +615,12 @@ class DashboardController extends Controller
         }
         if ($targetScope === 'rt') {
             $targetRt = Setting::getValue('voting_target_rt', '');
+
             return $targetRt !== '' ? 'Khusus RT '.$targetRt : 'Khusus RT Tertentu';
         }
         if ($targetScope === 'rw' || str_starts_with($targetScope, 'rw_')) {
             $rwNum = str_starts_with($targetScope, 'rw_') ? substr($targetScope, 3) : Setting::getValue('voting_target_rw', '');
+
             return $rwNum !== '' ? 'Khusus RW '.$rwNum : 'Khusus RW Tertentu';
         }
         if ($targetScope === 'rt_rw' || $targetScope === 'custom') {

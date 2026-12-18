@@ -18,13 +18,6 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-        User::query()->updateOrCreate(['email' => 'superadmin@kelurahan.test'], [
-            'name' => 'Super Admin',
-            'nik' => '6171010101010001',
-            'password' => Hash::make('superadmin123'),
-            'role' => 'superadmin',
-        ]);
-
         User::query()->updateOrCreate(['email' => 'admin@kelurahan.test'], [
             'name' => 'Admin Kelurahan',
             'nik' => '6171010101010002',

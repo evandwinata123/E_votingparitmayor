@@ -25,7 +25,7 @@ class LoginController extends Controller
      * Attempt to authenticate the user.
      *
      * Warga wajib login memakai NIK (16 digit).
-     * Admin / Super Admin boleh memakai NIK atau Email.
+     * Admin boleh memakai NIK atau Email, panitia wajib memakai Email, dan warga wajib memakai NIK.
      */
     public function store(Request $request): mixed
     {
@@ -53,20 +53,20 @@ class LoginController extends Controller
             if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 return back()
                     ->withErrors([
-                        'login' => 'Format Email tidak valid. Login Email khusus untuk Admin / Super Admin.',
-                        'nik' => 'Format Email tidak valid. Login Email khusus untuk Admin / Super Admin.',
+                        'login' => 'Format Email tidak valid. Login Email hanya tersedia untuk Admin dan Panitia.',
+                        'nik' => 'Format Email tidak valid. Login Email hanya tersedia untuk Admin dan Panitia.',
                     ])
                     ->withInput($request->only(['login']));
             }
 
             $user = User::query()->where('email', $email)->first();
 
-            // Email khusus Admin / Super Admin — warga wajib pakai NIK.
-            if ($user && ! in_array($user->role, ['admin', 'superadmin'], true)) {
+            // Email is reserved for Admin and Panitia; warga must use NIK.
+            if ($user && ! in_array($user->role, ['admin', 'panitia'], true)) {
                 return back()
                     ->withErrors([
-                        'login' => 'Akun warga wajib login menggunakan NIK. Login Email khusus untuk Admin / Super Admin.',
-                        'nik' => 'Akun warga wajib login menggunakan NIK. Login Email khusus untuk Admin / Super Admin.',
+                        'login' => 'Akun warga wajib login menggunakan NIK. Login Email hanya tersedia untuk Admin dan Panitia.',
+                        'nik' => 'Akun warga wajib login menggunakan NIK. Login Email hanya tersedia untuk Admin dan Panitia.',
                     ])
                     ->withInput($request->only(['login']));
             }
@@ -91,6 +91,15 @@ class LoginController extends Controller
                 'nik' => $nik,
                 'password' => $credentials['password'],
             ]);
+        }
+
+        $authenticatedRole = $attempted ? Auth::user()->role : null;
+        $allowedRole = in_array($authenticatedRole, ['admin', 'warga'], true)
+            || ($isEmail && $authenticatedRole === 'panitia');
+
+        if ($attempted && ! $allowedRole) {
+            Auth::logout();
+            $attempted = false;
         }
 
         if (! $attempted) {

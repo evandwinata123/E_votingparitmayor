@@ -1,11 +1,12 @@
 <?php
 
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\Admin\PanitiaAccountController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HasilVotingController;
 use App\Http\Controllers\KandidatController;
-use App\Http\Controllers\KelolaAdminController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\PanitiaController;
 use App\Http\Controllers\PemilihanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\WargaController;
@@ -24,46 +25,16 @@ Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->midd
 // Role-protected dashboards --------------------------------------------------
 
 Route::middleware('auth')->group(function () {
-    Route::get('/superadmin/dashboard', [DashboardController::class, 'superAdmin'])
-        ->name('superadmin.dashboard')
-        ->middleware('role:superadmin');
-
-    Route::middleware('role:superadmin')->group(function () {
-        Route::get('/superadmin/profile', [ProfileController::class, 'show'])
-            ->name('superadmin.profile');
-        Route::put('/superadmin/profile', [ProfileController::class, 'update'])
-            ->name('superadmin.profile.update');
-        Route::delete('/superadmin/profile/foto', [ProfileController::class, 'destroyFoto'])
-            ->name('superadmin.profile.foto.destroy');
-        Route::put('/superadmin/profile/password', [ProfileController::class, 'updatePassword'])
-            ->name('superadmin.profile.password');
-
-        // Kelola akun Admin (khusus Super Admin)
-        Route::get('/superadmin/kelola-admin', [KelolaAdminController::class, 'index'])
-            ->name('superadmin.kelola-admin');
-        Route::get('/superadmin/kelola-admin/tambah', [KelolaAdminController::class, 'create'])
-            ->name('superadmin.kelola-admin.create');
-        Route::post('/superadmin/kelola-admin', [KelolaAdminController::class, 'store'])
-            ->name('superadmin.kelola-admin.store');
-        Route::get('/superadmin/kelola-admin/{admin}/edit', [KelolaAdminController::class, 'edit'])
-            ->name('superadmin.kelola-admin.edit');
-        Route::put('/superadmin/kelola-admin/{admin}', [KelolaAdminController::class, 'update'])
-            ->name('superadmin.kelola-admin.update');
-        Route::delete('/superadmin/kelola-admin/{admin}', [KelolaAdminController::class, 'destroy'])
-            ->name('superadmin.kelola-admin.destroy');
-        Route::post('/superadmin/kelola-admin/{admin}/reset-password', [KelolaAdminController::class, 'resetPassword'])
-            ->name('superadmin.kelola-admin.reset-password');
-
-        // Verifikasi DPT (placeholder — halaman menyusul bila dibutuhkan)
-        Route::get('/superadmin/verifikasi', fn () => redirect()->route('admin.kelola-warga', ['verifikasi' => 'belum']))
-            ->name('superadmin.verifikasi');
-    });
-
     Route::get('/admin/dashboard', [DashboardController::class, 'admin'])
         ->name('admin.dashboard')
         ->middleware('role:admin');
 
     Route::middleware('role:admin')->group(function () {
+        Route::get('/admin/panitia', [PanitiaAccountController::class, 'index'])
+            ->name('admin.panitia.index');
+        Route::post('/admin/panitia', [PanitiaAccountController::class, 'store'])
+            ->name('admin.panitia.store');
+
         Route::get('/admin/profile', [ProfileController::class, 'show'])
             ->name('admin.profile');
         Route::put('/admin/profile', [ProfileController::class, 'update'])
@@ -98,8 +69,28 @@ Route::middleware('auth')->group(function () {
         ->name('warga.hasil-data')
         ->middleware('role:warga');
 
-    // Admin & Super Admin shared endpoints -----------------------------------
-    Route::middleware('role:admin,superadmin')->group(function () {
+    Route::middleware('role:panitia')->prefix('panitia')->name('panitia.')->group(function () {
+        Route::get('/dashboard', [PanitiaController::class, 'dashboard'])->name('dashboard');
+        Route::get('/warga', [PanitiaController::class, 'index'])->name('warga.index');
+        Route::get('/warga/create', [PanitiaController::class, 'create'])->name('warga.create');
+        Route::post('/warga', [PanitiaController::class, 'store'])->name('warga.store');
+        Route::get('/warga/{warga}/edit', [PanitiaController::class, 'edit'])->name('warga.edit');
+        Route::put('/warga/{warga}', [PanitiaController::class, 'update'])->name('warga.update');
+        Route::delete('/warga/{warga}', [PanitiaController::class, 'destroy'])->name('warga.destroy');
+        Route::post('/warga/{warga}/verifikasi', [PanitiaController::class, 'verify'])->name('warga.verify');
+        Route::get('/warga/{warga}', [PanitiaController::class, 'show'])->name('warga.show');
+
+        Route::get('/laporan/export', [PanitiaController::class, 'export'])->name('report.export');
+        Route::get('/laporan', [PanitiaController::class, 'report'])->name('report');
+
+        Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
+        Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::delete('/profile/foto', [ProfileController::class, 'destroyFoto'])->name('profile.foto.destroy');
+        Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+    });
+
+    // Admin endpoints --------------------------------------------------------
+    Route::middleware('role:admin')->group(function () {
         Route::get('/admin/dashboard/stats', [DashboardController::class, 'stats'])
             ->name('admin.dashboard.stats');
 

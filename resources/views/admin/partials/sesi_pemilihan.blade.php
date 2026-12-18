@@ -301,11 +301,7 @@ $rentangOf = function ($s) {
                 <div class="sesi-scope-tiles">
                     <label class="sesi-scope-tile">
                         <input type="radio" name="scope_selector" value="rt_rw" checked onchange="handleScopeChange('tambah', this.value)">
-                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('target', 'i-lg'); ?></span><strong>RT &amp; RW tertentu</strong><small>Hanya warga RT dan RW yang cocok</small></div>
-                    </label>
-                    <label class="sesi-scope-tile">
-                        <input type="radio" name="scope_selector" value="rt" onchange="handleScopeChange('tambah', this.value)">
-                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('home', 'i-lg'); ?></span><strong>Khusus RT</strong><small>Semua warga di RT tersebut</small></div>
+                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('target', 'i-lg'); ?></span><strong>Pemilihan Ketua RT</strong><small>Hanya warga RT dan RW yang cocok</small></div>
                     </label>
                     <label class="sesi-scope-tile">
                         <input type="radio" name="scope_selector" value="rw" onchange="handleScopeChange('tambah', this.value)">
@@ -420,11 +416,7 @@ $rentangOf = function ($s) {
                 <div class="sesi-scope-tiles">
                     <label class="sesi-scope-tile">
                         <input type="radio" name="edit_scope_selector" value="rt_rw" onchange="handleScopeChange('edit', this.value)">
-                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('target', 'i-lg'); ?></span><strong>RT &amp; RW tertentu</strong><small>Hanya warga RT dan RW yang cocok</small></div>
-                    </label>
-                    <label class="sesi-scope-tile">
-                        <input type="radio" name="edit_scope_selector" value="rt" onchange="handleScopeChange('edit', this.value)">
-                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('home', 'i-lg'); ?></span><strong>Khusus RT</strong><small>Semua warga di RT tersebut</small></div>
+                        <div class="tile-content"><span class="tile-icon"><?php echo $ic('target', 'i-lg'); ?></span><strong>Pemilihan Ketua RT</strong><small>Hanya warga RT dan RW yang cocok</small></div>
                     </label>
                     <label class="sesi-scope-tile">
                         <input type="radio" name="edit_scope_selector" value="rw" onchange="handleScopeChange('edit', this.value)">

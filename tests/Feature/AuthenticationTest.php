@@ -22,25 +22,6 @@ class AuthenticationTest extends TestCase
     }
 
     /**
-     * A super admin can sign in and is sent to the super admin dashboard.
-     */
-    public function test_superadmin_can_login_and_reach_their_dashboard(): void
-    {
-        $superadmin = User::factory()->create([
-            'name' => 'Super Admin',
-            'nik' => '6171010101010001',
-            'password' => 'superadmin123',
-            'role' => 'superadmin',
-        ]);
-
-        $this->post('/login', ['nik' => '6171010101010001', 'password' => 'superadmin123'])
-            ->assertRedirect('/superadmin/dashboard');
-
-        $this->assertAuthenticated();
-        $this->assertAuthenticatedAs($superadmin);
-    }
-
-    /**
      * An admin can sign in and is sent to the admin dashboard.
      */
     public function test_admin_can_login_and_reach_their_dashboard(): void
@@ -107,25 +88,6 @@ class AuthenticationTest extends TestCase
     }
 
     /**
-     * Super Admin boleh login memakai Email (huruf besar ikut ditoleransi).
-     */
-    public function test_superadmin_can_login_using_email(): void
-    {
-        User::factory()->create([
-            'name' => 'Super Admin',
-            'nik' => '6171010101010012',
-            'email' => 'superadminku@paritmayor.test',
-            'password' => 'superadmin123',
-            'role' => 'superadmin',
-        ]);
-
-        $this->post('/login', ['login' => 'SuperAdminKu@ParitMayor.Test', 'password' => 'superadmin123'])
-            ->assertRedirect('/superadmin/dashboard');
-
-        $this->assertAuthenticated();
-    }
-
-    /**
      * Warga tetap wajib memakai NIK — login Email ditolak khusus warga.
      */
     public function test_warga_cannot_login_using_email(): void
@@ -150,24 +112,35 @@ class AuthenticationTest extends TestCase
     public function test_guest_cannot_access_protected_dashboards(): void
     {
         $this->get('/admin/dashboard')->assertRedirect('/login');
-        $this->get('/superadmin/dashboard')->assertRedirect('/login');
         $this->get('/warga/dashboard')->assertRedirect('/login');
     }
 
     /**
-     * A user is only allowed into the dashboard that matches their role.
+     * Removed superadmin URLs no longer resolve to an application endpoint.
      */
-    public function test_superadmin_cannot_access_admin_dashboard(): void
+    public function test_removed_superadmin_urls_return_not_found(): void
     {
-        $superadmin = User::factory()->create([
-            'email' => 'superadmin@kelurahan.test',
+        $this->get('/superadmin/dashboard')->assertNotFound();
+        $this->get('/superadmin/profile')->assertNotFound();
+        $this->get('/superadmin/kelola-admin')->assertNotFound();
+        $this->get('/superadmin/verifikasi')->assertNotFound();
+    }
+
+    /**
+     * Roles outside the supported set cannot establish an authenticated session.
+     */
+    public function test_unsupported_role_cannot_login(): void
+    {
+        User::factory()->create([
+            'nik' => '6171010101010012',
             'password' => 'password',
             'role' => 'superadmin',
         ]);
 
-        $this->actingAs($superadmin)
-            ->get('/admin/dashboard')
-            ->assertRedirect('/superadmin/dashboard');
+        $this->post('/login', ['nik' => '6171010101010012', 'password' => 'password'])
+            ->assertRedirectBackWithErrors(['login']);
+
+        $this->assertGuest();
     }
 
     /**
@@ -180,10 +153,6 @@ class AuthenticationTest extends TestCase
             'password' => 'password',
             'role' => 'warga',
         ]);
-
-        $this->actingAs($warga)
-            ->get('/superadmin/dashboard')
-            ->assertRedirect('/warga/dashboard');
 
         $this->actingAs($warga)
             ->get('/warga/dashboard')

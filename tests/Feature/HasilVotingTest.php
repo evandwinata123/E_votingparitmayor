@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Kandidat;
-use App\Models\Setting;
 use App\Models\SesiPemilihan;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vote;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,11 +17,6 @@ class HasilVotingTest extends TestCase
     private function admin(): User
     {
         return User::factory()->create(['role' => 'admin']);
-    }
-
-    private function superAdmin(): User
-    {
-        return User::factory()->create(['role' => 'superadmin']);
     }
 
     private function warga(): User
@@ -41,7 +36,7 @@ class HasilVotingTest extends TestCase
         $response->assertRedirect('/warga/dashboard');
     }
 
-    public function test_admin_and_superadmin_can_view_hasil_voting_page(): void
+    public function test_admin_can_view_hasil_voting_page(): void
     {
         Setting::setValue('voting_status', 'dibuka');
 
@@ -72,8 +67,6 @@ class HasilVotingTest extends TestCase
             ->assertSee('Ekspor CSV')
             ->assertSee('Cetak Laporan');
 
-        $superResponse = $this->actingAs($this->superAdmin())->get('/admin/hasil-voting');
-        $superResponse->assertOk()->assertSee('Hasil Perhitungan Suara');
     }
 
     public function test_hasil_voting_calculates_winner_and_breakdown(): void

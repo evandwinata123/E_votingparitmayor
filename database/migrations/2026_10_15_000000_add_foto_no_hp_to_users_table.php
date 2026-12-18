@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Tambah kolom profil untuk admin/superadmin (foto & no HP).
+     * Tambah kolom profil untuk admin (foto & no HP).
      */
     public function up(): void
     {

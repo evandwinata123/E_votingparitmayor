@@ -13,8 +13,7 @@ use Illuminate\Support\Facades\Auth;
  * @var array<string, mixed> $summary
  */
 $currentUser = Auth::user();
-$currentRole = $currentUser?->role ?? 'admin';
-$roleLabel   = $currentRole === 'superadmin' ? 'Super Admin' : 'Admin';
+$roleLabel   = 'Admin';
 
 $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 ?>
@@ -23,159 +22,18 @@ $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Jadwal Sesi Pemilihan - E-Voting Kelurahan Parit Mayor</title>
+    <title>Jadwal Sesi Pemilihan - E-Voting Kelurahan Paritmayor</title>
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="{{ asset('css/kelola_pemilihan.css') }}?v={{ filemtime(public_path('css/kelola_pemilihan.css')) }}">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --green: #15803d;
-            --green-dark: #0b3d20;
-            --green-soft: #ecf7f0;
-            --yellow: #eab308;
-            --yellow-dark: #ca8a04;
-            --yellow-soft: #fef9e1;
-            --yellow-line: #f3e3a0;
-            --bg: #f5f7f6;
-            --card: #fff;
-            --border: #e2e9e4;
-            --text: #0f1f17;
-            --muted: #5a6b62;
-            --danger: #d92d20;
-            --danger-soft: #fef3f2;
-            --success: #15803d;
-            --success-soft: #f0fdf4;
-            --radius: 14px;
-            --sb-width: 250px;
-        }
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            font: 14px/1.55 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            -webkit-font-smoothing: antialiased;
-        }
-        :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-        [hidden] { display: none !important; }
-
-        /* ---------- Layout ---------- */
-        .sb-shell { display: flex; flex-direction: column; min-height: 100vh; transition: margin-left .25s; }
-        @media (min-width: 769px) {
-            .sb-shell { margin-left: var(--sb-width); }
-            html.sb-collapsed .sb-shell { margin-left: 74px; }
-        }
-        .topbar {
-            position: sticky; top: 0; z-index: 40;
-            display: flex; align-items: center; justify-content: space-between; gap: 16px;
-            padding: 12px 28px; background: var(--card);
-            border-bottom: 3px solid var(--yellow);
-            box-shadow: 0 2px 10px rgba(11,61,32,.05);
-        }
-        .breadcrumb { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-width: 0; }
-        .breadcrumb a { color: inherit; text-decoration: none; }
-        .breadcrumb a:hover { color: var(--green); }
-        .breadcrumb strong { color: var(--green-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .user-badge {
-            display: inline-flex; align-items: center; gap: 8px; flex: none;
-            padding: 5px 6px 5px 14px; border: 1px solid var(--border);
-            border-radius: 999px; font-weight: 600; font-size: 13px; background: #fff;
-        }
-        .role-tag { padding: 2px 10px; border-radius: 999px; background: var(--green-dark); color: var(--yellow); font-size: 11px; font-weight: 700; letter-spacing: .3px; }
-        .main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 26px 28px 48px; }
-        @media (max-width: 900px) { .main { padding: 18px 14px 32px; } .topbar { padding: 10px 14px; } }
-        @media (max-width: 560px) { .user-badge { padding-left: 6px; } .user-badge > :first-child { display: none; } }
-
-        /* ---------- Card & section ---------- */
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; box-shadow: 0 1px 3px rgba(11,61,32,.05); }
-        .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
-        .card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--green-dark); display: flex; align-items: center; gap: 10px; }
-        .card-title::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--yellow); }
-
-        /* ---------- Alerts ---------- */
-        .alert { display: flex; gap: 12px; align-items: flex-start; padding: 13px 18px; border-radius: 12px; margin-bottom: 18px; font-weight: 500; }
-        .alert svg { flex: none; margin-top: 2px; }
-        .alert-success { background: var(--success-soft); color: #14532d; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; }
-        .alert-error { background: var(--danger-soft); color: #7f1d1d; border: 1px solid #fecdca; border-left: 4px solid var(--danger); }
-        .alert ul { margin: 0; padding-left: 18px; }
-
-        svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        svg.i-lg { width: 22px; height: 22px; }
-        svg.i-xl { width: 28px; height: 28px; }
-
-        /* ---------- Buttons ---------- */
-        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; transition: background .15s; }
-        .btn-green { background: var(--green); color: #fff; box-shadow: 0 1px 2px rgba(11,61,32,.25); }
-        .btn-green:hover { background: var(--green-dark); }
-        .btn-yellow { background: var(--yellow); color: #2d2200; }
-        .btn-yellow:hover { background: var(--yellow-dark); }
-        .btn-ghost { background: #fff; color: #344054; border-color: var(--border); }
-        .btn-ghost:hover { background: var(--bg); }
-
-        /* ---------- Form elements ---------- */
-        .field { margin-bottom: 16px; }
-        .label { display: block; margin-bottom: 6px; font-weight: 600; color: #344054; font-size: 13px; }
-        .req { color: var(--danger); }
-        .input { width: 100%; padding: 10px 13px; border: 1px solid #d0d5dd; border-radius: 9px; background: #fff; color: var(--text); font: inherit; }
-        .input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px rgba(234,179,8,.35); }
-        .input:invalid:not(:placeholder-shown):not(:focus) { border-color: var(--danger); }
-        .hint { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
-        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-        @media (max-width: 640px) { .row-2 { grid-template-columns: 1fr; gap: 0; } }
-
-        .kandidat-list { max-height: 260px; overflow-y: auto; padding-right: 4px; }
-        .kandidat { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: #fbfdfb; }
-        .kandidat:hover { background: var(--yellow-soft); }
-        .kandidat:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
-        .kandidat-info { display: flex; align-items: center; gap: 12px; }
-        .kandidat-foto { position: relative; width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, var(--green-soft), var(--yellow-soft)); color: #7fa68e; border: 1px solid var(--border); }
-        .kandidat-foto img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: 9px; }
-        .kandidat-no { position: absolute; z-index: 2; left: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; display: grid; place-items: center; border-radius: 6px; background: var(--green-dark); color: var(--yellow); border: 2px solid #fff; font-size: 11px; font-weight: 800; }
-        .kandidat strong { display: block; }
-        .kandidat span.sub { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-        .check { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
-        .empty { padding: 18px; border: 1px dashed var(--border); border-radius: 10px; text-align: center; color: var(--muted); }
-
-        /* ---------- Riwayat kontrol sesi ---------- */
-        .log-section { margin-top: 28px; }
-        .log-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-        .log-item { position: relative; padding: 0 0 18px 24px; font-size: 13px; }
-        .log-item:last-child { padding-bottom: 0; }
-        .log-item::before { content: ""; position: absolute; left: 3px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--dot-color, var(--yellow)); box-shadow: 0 0 0 3px rgba(0,0,0,.04); }
-        .log-item::after { content: ""; position: absolute; left: 7px; top: 22px; bottom: -4px; width: 1px; background: var(--border); }
-        .log-item:last-child::after { display: none; }
-        .log-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-        .log-item strong { display: block; font-weight: 600; color: #1e293b; line-height: 1.4; margin-bottom: 3px; }
-        .log-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
-
-        /* ---------- Modals ---------- */
-        .modal-backdrop { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(8,26,17,.55); backdrop-filter: blur(2px); overflow-y: auto; }
-        .modal-backdrop.is-open { display: flex; }
-        .modal { width: 100%; max-width: 500px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; background: #fff; border-radius: var(--radius); overflow: hidden; border-top: 5px solid var(--yellow); box-shadow: 0 20px 40px rgba(0,0,0,.25); margin: auto; }
-        .modal > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0; }
-        .modal-head, .modal-foot { display: flex; align-items: center; padding: 16px 22px; flex: none; }
-        .modal-head { justify-content: space-between; border-bottom: 1px solid var(--border); }
-        .modal-head h3 { margin: 0; font-size: 17px; color: var(--green-dark); }
-        .modal-close { border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: var(--muted); }
-        .modal-close:hover { color: var(--text); }
-        .modal-body { padding: 20px 22px; overflow-y: auto; flex: 1 1 auto; min-height: 0; max-height: calc(100vh - 160px); max-height: calc(100dvh - 160px); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-        .modal-body::-webkit-scrollbar { width: 6px; }
-        .modal-body::-webkit-scrollbar-track { background: #f1f5f2; border-radius: 8px; }
-        .modal-body::-webkit-scrollbar-thumb { background: #c2cfc5; border-radius: 8px; }
-        .modal-foot { justify-content: flex-end; gap: 10px; background: #f9fafb; border-top: 1px solid var(--border); }
-        .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .choice { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-weight: 600; cursor: pointer; }
-        .choice:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
-
-        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-    </style>
 </head>
 <body>
-    <?php echo view('sidebar', ['role' => $currentRole])->render(); ?>
+    <?php echo view('sidebar', ['role' => 'admin'])->render(); ?>
 
     <div class="sb-shell">
         <header class="topbar">
@@ -210,7 +68,7 @@ $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
             <?php endif; ?>
 
             <!-- Daftar & pengelolaan sesi (judul, filter, kartu sesi, semua modal) -->
-            <?php echo $__env->make('admin.partials.sesi_pemilihan', \Illuminate\Support\Arr::except(get_defined_vars(), ['__data', '__path']))->render(); ?>
+            @include('admin.partials.sesi_pemilihan')
 
             <!-- Riwayat kontrol sesi -->
             <?php

@@ -14,8 +14,8 @@ abstract class Controller
         $role = is_string($user) ? $user : $user->role;
 
         return match ($role) {
-            'superadmin' => '/superadmin/dashboard',
             'admin' => '/admin/dashboard',
+            'panitia' => '/panitia/dashboard',
             'warga' => '/warga/dashboard',
             default => '/admin/dashboard',
         };

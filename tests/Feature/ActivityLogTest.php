@@ -22,17 +22,6 @@ class ActivityLogTest extends TestCase
             ->assertSee('Hapus Aktivitas');
     }
 
-    public function test_superadmin_dashboard_shows_activity_card_buttons(): void
-    {
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
-
-        $this->actingAs($superadmin)
-            ->get('/superadmin/dashboard')
-            ->assertOk()
-            ->assertSee('Lihat Semua Aktivitas')
-            ->assertSee('Hapus Aktivitas');
-    }
-
     public function test_admin_can_view_all_activity_logs(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -43,16 +32,6 @@ class ActivityLogTest extends TestCase
             ->assertOk()
             ->assertSee('Semua Aktivitas')
             ->assertSee('Admin melakukan login ke sistem');
-    }
-
-    public function test_superadmin_can_view_all_activity_logs(): void
-    {
-        $superadmin = User::factory()->create(['role' => 'superadmin']);
-
-        $this->actingAs($superadmin)
-            ->get('/admin/log-aktivitas')
-            ->assertOk()
-            ->assertSee('Semua Aktivitas');
     }
 
     public function test_warga_cannot_view_activity_logs(): void

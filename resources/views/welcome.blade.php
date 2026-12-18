@@ -388,7 +388,7 @@
                     <div class="space-y-2">
                         <h4 class="font-bold text-gold-400 uppercase tracking-wider text-xs">Bantuan & Kontak</h4>
                         <p class="text-white">Kantor Kelurahan Parit Mayor</p>
-                        <p class="text-white/60">Hubungi Panitia / Super Admin jika mengalami kendala login NIK.</p>
+                        <p class="text-white/60">Hubungi Panitia / Admin jika mengalami kendala login NIK.</p>
                     </div>
 
                     <!-- Quick Links -->

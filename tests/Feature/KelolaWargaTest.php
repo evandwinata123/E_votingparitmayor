@@ -18,11 +18,6 @@ class KelolaWargaTest extends TestCase
         return User::factory()->create(['role' => 'admin']);
     }
 
-    private function superAdmin(): User
-    {
-        return User::factory()->create(['role' => 'superadmin']);
-    }
-
     private function warga(): User
     {
         return User::factory()->create(['role' => 'warga', 'rt' => '01', 'rw' => '01']);
@@ -61,12 +56,6 @@ class KelolaWargaTest extends TestCase
             ->assertSee('Tambah warga')
             ->assertSee('Ekspor CSV')
             ->assertSee('Cetak DPT');
-    }
-
-    public function test_superadmin_can_view_kelola_warga_page(): void
-    {
-        $response = $this->actingAs($this->superAdmin())->get('/admin/kelola-warga');
-        $response->assertOk()->assertSee('Daftar Pemilih Tetap (DPT)');
     }
 
     public function test_filter_and_search_warga(): void

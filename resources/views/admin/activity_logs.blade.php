@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * Halaman "Semua Aktivitas" dari card Log Aktivitas dashboard.
- * Akses: Admin & Super Admin (route role:admin,superadmin).
+ * Akses: Admin.
  *
  * @var \Illuminate\Pagination\LengthAwarePaginator $logs
  * @var \Illuminate\Support\Collection $actions
@@ -12,9 +12,8 @@ use Illuminate\Support\Facades\Auth;
  * @var int $total
  */
 $currentUser = Auth::user();
-$currentRole = $currentUser?->role ?? 'admin';
-$roleLabel = $currentRole === 'superadmin' ? 'Super Admin' : 'Admin';
-$dashboardRoute = $currentRole === 'superadmin' ? 'superadmin.dashboard' : 'admin.dashboard';
+$roleLabel = 'Admin';
+$dashboardRoute = 'admin.dashboard';
 
 $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 
@@ -37,9 +36,6 @@ $actionLabel = fn (string $action): string => match ($action) {
     'tambah_warga' => 'Tambah Warga',
     'ubah_warga' => 'Ubah Warga',
     'hapus_warga' => 'Hapus Warga',
-    'tambah_admin' => 'Tambah Admin',
-    'ubah_admin' => 'Ubah Admin',
-    'hapus_admin' => 'Hapus Admin',
     'tambah_calon' => 'Tambah Calon',
     'ubah_calon' => 'Ubah Calon',
     'hapus_calon' => 'Hapus Calon',
@@ -104,7 +100,7 @@ $actionLabel = fn (string $action): string => match ($action) {
     </style>
 </head>
 <body>
-    <?php echo view('sidebar', ['role' => $currentRole])->render(); ?>
+    <?php echo view('sidebar', ['role' => 'admin'])->render(); ?>
 
     <div class="sb-shell">
         <header class="topbar">

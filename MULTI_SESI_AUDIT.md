@@ -33,7 +33,7 @@ fallback bila tidak ada sesi aktif, dan masih dipakai di beberapa halaman admin 
 
 ## 3. Titik yang MASIH memakai Model Lama ⚠️
 
-### 3.1 Beranda Admin & Super Admin — `berandaStats()` (`DashboardController.php:809-948`)
+### 3.1 Beranda Admin — `berandaStats()` (`DashboardController.php:809-948`)
 Semua angka bersifat GLOBAL, tidak sadar sesi:
 - Status sesi banner: `Setting::votingStatus()` — **baris 903**
 - Judul sesi: `Setting::getValue('voting_title', ...)` — **baris 912**
@@ -158,4 +158,3 @@ Fitur tambahan dari permintaan lanjutan: panel admin cepat per sesi di **dua** h
 - `test_sesi_actions_return_json_for_quick_control_panel` (buka→kunci→selesai + idempoten).
 - `test_manage_election_page_shows_quick_control_panel` (panel + `data-kesi-*` + tombol sesuai status).
 - `test_stats_endpoint_includes_sesi_kendali_for_quick_panel` (JSON + wadah panel beranda).
-

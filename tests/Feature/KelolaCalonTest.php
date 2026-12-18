@@ -19,11 +19,6 @@ class KelolaCalonTest extends TestCase
         return User::factory()->create(['role' => 'admin']);
     }
 
-    private function superAdmin(): User
-    {
-        return User::factory()->create(['role' => 'superadmin']);
-    }
-
     private function warga(): User
     {
         return User::factory()->create(['role' => 'warga']);
@@ -57,14 +52,6 @@ class KelolaCalonTest extends TestCase
             ->assertSee('Calon Ketua Satu')
             ->assertSee('Calon Wakil Satu')
             ->assertSee('Tambah paslon');
-    }
-
-    public function test_superadmin_can_view_kelola_calon_page(): void
-    {
-        $response = $this->actingAs($this->superAdmin())->get('/admin/kelola-calon');
-
-        $response->assertOk()
-            ->assertSee('Manajemen Pasangan Calon');
     }
 
     public function test_admin_can_create_new_kandidat(): void
@@ -108,7 +95,7 @@ class KelolaCalonTest extends TestCase
 
         $response->assertRedirect();
         $response->assertSessionHas('success');
-        $this->assertSame(2, \App\Models\Kandidat::where('no_urut', 1)->count());
+        $this->assertSame(2, Kandidat::where('no_urut', 1)->count());
     }
 
     public function test_admin_can_update_kandidat(): void

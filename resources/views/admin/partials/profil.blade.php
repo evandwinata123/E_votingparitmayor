@@ -3,15 +3,14 @@
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Konten halaman Profil bersama untuk admin & superadmin.
+ * Konten halaman Profil Admin.
  */
 $currentUser = $user ?? Auth::user();
-$role = $role ?? ($currentUser?->role ?? 'admin');
-$roleLabel = $roleLabel ?? ($role === 'superadmin' ? 'Super Admin' : 'Admin');
-$dashboardRoute = $dashboardRoute ?? ($role === 'superadmin' ? 'superadmin.dashboard' : 'admin.dashboard');
-$updateRoute = $updateRoute ?? ($role === 'superadmin' ? 'superadmin.profile.update' : 'admin.profile.update');
-$fotoRoute = $fotoRoute ?? ($role === 'superadmin' ? 'superadmin.profile.foto.destroy' : 'admin.profile.foto.destroy');
-$passwordRoute = $passwordRoute ?? ($role === 'superadmin' ? 'superadmin.profile.password' : 'admin.profile.password');
+$roleLabel = 'Admin';
+$dashboardRoute = 'admin.dashboard';
+$updateRoute = 'admin.profile.update';
+$fotoRoute = 'admin.profile.foto.destroy';
+$passwordRoute = 'admin.profile.password';
 
 $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 $initials = mb_strtoupper(mb_substr((string) ($currentUser?->name ?? '?'), 0, 2));

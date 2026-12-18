@@ -5,17 +5,17 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 /**
- * Konten beranda bersama untuk dashboard Admin dan Super Admin.
+ * Konten beranda dashboard Admin.
  *
  * @var array<string, mixed> $stats Agregat dari DashboardController::berandaStats()
- * @var string              $role  Peran pengguna ('admin' atau 'superadmin')
+ * @var string              $role  Peran pengguna
  */
 
 /* ------------------------------------------------------------------ */
 /* Pengguna                                                            */
 /* ------------------------------------------------------------------ */
 $currentUser = Auth::user();
-$roleLabel = $role === 'superadmin' ? 'Super Admin' : 'Admin';
+$roleLabel = 'Admin';
 $initials = mb_strtoupper(mb_substr((string) $currentUser?->name, 0, 2));
 
 /* ------------------------------------------------------------------ */
@@ -60,10 +60,10 @@ $sesiRingkasan = $stats['sesi_ringkasan'] ?? null;
 $sesiKendali = $stats['sesi_kendali'] ?? [];
 $hasSesi = $sesiRingkasan !== null && ($sesiRingkasan['total'] ?? 0) > 0;
 $sesiStatusDot = [
-    'dibuka' => '🟢',
-    'scheduled' => '🟡',
-    'ditutup' => '⏸️',
-    'selesai' => '🏁',
+    'dibuka' => '<svg width="10" height="10" viewBox="0 0 24 24" fill="#1f9d55" stroke="none"><circle cx="12" cy="12" r="10"/></svg>',
+    'scheduled' => '<svg width="10" height="10" viewBox="0 0 24 24" fill="#f5c518" stroke="none"><circle cx="12" cy="12" r="10"/></svg>',
+    'ditutup' => '<svg width="10" height="10" viewBox="0 0 24 24" fill="#98a2b3" stroke="none"><circle cx="12" cy="12" r="10"/></svg>',
+    'selesai' => '<svg width="10" height="10" viewBox="0 0 24 24" fill="#146c3a" stroke="none"><circle cx="12" cy="12" r="10"/></svg>',
 ];
 $sesiStatusLabel = [
     'dibuka' => 'Sedang berlangsung',
@@ -219,7 +219,7 @@ $quickActions = [
                     <strong><?= $esc($currentUser?->name) ?></strong>
                     <span><?= $esc($roleLabel) ?> &middot; NIK <?= $esc(User::maskNik($currentUser?->nik)) ?></span>
                 </div>
-                <?php $brProfileRoute = $role === 'superadmin' ? 'superadmin.profile' : 'admin.profile'; ?>
+                <?php $brProfileRoute = 'admin.profile'; ?>
                 <?php if (Route::has($brProfileRoute)) : ?>
                     <a class="br-profile-link" href="<?= route($brProfileRoute) ?>"><?= $icon('shield') ?> Profil Saya</a>
                 <?php endif; ?>
@@ -295,7 +295,7 @@ $quickActions = [
             <div class="br-sesi-mini">
                 <?php foreach (array_slice($sesiKendali, 0, 6) as $mini) : ?>
                     <div class="br-sesi-mini-card">
-                        <span class="br-mini-dot" aria-hidden="true"><?= $sesiStatusDot[$mini['status']] ?? '⚪' ?></span>
+                        <span class="br-mini-dot" aria-hidden="true"><?= $sesiStatusDot[$mini['status']] ?? '<svg width="10" height="10" viewBox="0 0 24 24" fill="#98a2b3" stroke="none"><circle cx="12" cy="12" r="10"/></svg>' ?></span>
                         <div style="min-width: 0;">
                             <strong><?= $esc($mini['nama']) ?></strong>
                             <small><?= $esc($mini['wilayah']) ?> &bull; <?= $esc($sesiStatusLabel[$mini['status']] ?? $mini['status']) ?></small>

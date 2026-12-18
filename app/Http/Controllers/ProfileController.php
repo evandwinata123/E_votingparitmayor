@@ -12,14 +12,17 @@ use Illuminate\Validation\Rule;
 class ProfileController extends Controller
 {
     /**
-     * Tampilkan halaman profil akun yang sedang login (admin / superadmin).
+     * Tampilkan halaman profil admin yang sedang login.
      */
     public function show(Request $request): mixed
     {
         $user = $request->user();
-        $view = $user->role === 'superadmin' ? 'superadmin.profile' : 'admin.profile';
 
-        return view($view, ['user' => $user]);
+        if ($user->role === 'panitia') {
+            return view('panitia.profile', ['user' => $user]);
+        }
+
+        return view('admin.profile', ['user' => $user]);
     }
 
     /**

@@ -5,9 +5,8 @@ use Illuminate\Support\Facades\Auth;
 /** Halaman Profil. @var \App\Models\User $user @var string $role */
 $currentUser = $user ?? Auth::user();
 $roleKey = $role ?? ($currentUser?->role ?? 'admin');
-$isSuper = $roleKey === 'superadmin';
-$roleLabel = $isSuper ? 'Super Admin' : 'Admin';
-$dashRoute = $isSuper ? 'superadmin.dashboard' : 'admin.dashboard';
+$roleLabel = 'Admin';
+$dashRoute = 'admin.dashboard';
 $esc = fn ($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>

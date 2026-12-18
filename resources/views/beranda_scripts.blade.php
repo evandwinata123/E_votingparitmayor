@@ -1,6 +1,6 @@
 <?php
 /**
- * Skrip interaktif beranda Admin / Super Admin.
+ * Skrip interaktif beranda Admin.
  *
  * @var array<string, mixed>  $stats    Agregat awal dari DashboardController::berandaStats()
  * @var array<int, string>    $palettes Warna grafik perolehan suara

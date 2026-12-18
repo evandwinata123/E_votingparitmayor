@@ -198,6 +198,8 @@ if (! isset($errors)) {
             <form method="post" action="<?php echo url('/login'); ?>" autocomplete="on" class="space-y-5" novalidate>
                 <?php echo csrf_field(); ?>
 
+                <p class="text-xs text-slate-500">Panitia RT masuk menggunakan email dan password.</p>
+
                 <!-- NIK / Email -->
                 <div>
                     <label for="login" class="sr-only">NIK atau Email</label>
