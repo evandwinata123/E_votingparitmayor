@@ -11,10 +11,7 @@ FROM dunglas/frankenphp:1-php8.3-alpine
 
 WORKDIR /app
 
-ENV APP_ENV=production
-    APP_DEBUG=false
-    DB_CONNECTION=mysql
-    LOG_CHANNEL=stderr
+ENV APP_ENV=production APP_DEBUG=false DB_CONNECTION=mysql LOG_CHANNEL=stderr
 
 RUN install-php-extensions pdo_mysql
 
